@@ -40,7 +40,7 @@ export function CheckoutForm({ customer, itemCount, total }: CheckoutFormProps) 
         <h1 className="mt-2 text-2xl font-black">Payment received</h1>
         <p className="mt-3 text-sm leading-6 text-[#78716C]">The owner can now continue processing {customer}&apos;s order.</p>
         <div className="mt-6 rounded-2xl bg-[#FFF7ED] p-4"><p className="text-xs text-[#78716C]">Paid amount</p><p className="mt-1 text-2xl font-black">{formatCurrency(total)}</p></div>
-        <Link href="/" className="focus-ring mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#171717] text-sm font-bold text-white transition hover:bg-[#292524]">Back to ReplyMate</Link>
+        <Link href="/dashboard" className="focus-ring mt-6 inline-flex h-11 w-full items-center justify-center rounded-xl bg-[#171717] text-sm font-bold text-white transition hover:bg-[#292524]">Back to dashboard</Link>
       </Card>
     );
   }
@@ -79,7 +79,7 @@ export function CheckoutForm({ customer, itemCount, total }: CheckoutFormProps) 
         <p className="mt-4 flex items-center justify-center gap-1.5 text-center text-[11px] text-[#78716C]"><LockKeyhole size={12} />Demo only · No real money is charged</p>
       </form>
 
-      <Link href="/" className="focus-ring mx-6 mb-5 inline-flex items-center gap-1.5 rounded-lg text-xs font-bold text-[#57534E] hover:text-[#C2410C]"><ArrowLeft size={13} />Return to shop</Link>
+      <Link href="/dashboard" className="focus-ring mx-6 mb-5 inline-flex items-center gap-1.5 rounded-lg text-xs font-bold text-[#57534E] hover:text-[#C2410C]"><ArrowLeft size={13} />Return to dashboard</Link>
     </Card>
   );
 }
