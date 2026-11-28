@@ -3,7 +3,7 @@ import type { Intent } from "@/types";
 
 // Shared (client-safe) contract for POST /api/support/reply. No secrets or LLM code here.
 
-export const supportIntents = ["price", "availability", "size_colour", "delivery", "return", "order_status", "payment", "complaint", "unknown"] as const;
+export const supportIntents = ["price", "availability", "size_colour", "product_advice", "delivery", "return", "order_status", "payment", "complaint", "unknown"] as const;
 export type SupportIntent = (typeof supportIntents)[number];
 
 export const supportLanguages = ["bn", "en", "mixed"] as const;
@@ -14,6 +14,7 @@ export const intentLabels: Record<SupportIntent, Intent> = {
   price: "Product Price",
   availability: "Availability",
   size_colour: "Size or Colour",
+  product_advice: "Product Advice",
   delivery: "Delivery Information",
   return: "Return or Exchange",
   order_status: "Order Status",

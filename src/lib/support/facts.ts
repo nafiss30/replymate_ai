@@ -17,7 +17,7 @@ export interface FactLookup {
   missing: string[];
 }
 
-const productIntents: readonly SupportIntent[] = ["price", "availability", "size_colour"];
+const productIntents: readonly SupportIntent[] = ["price", "availability", "size_colour", "product_advice"];
 const policyTypesByIntent: Partial<Record<SupportIntent, PolicyType[]>> = {
   delivery: ["delivery"],
   return: ["return", "exchange"],

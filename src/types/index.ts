@@ -2,6 +2,7 @@ export type Intent =
   | "Product Price"
   | "Availability"
   | "Size or Colour"
+  | "Product Advice"
   | "Delivery Information"
   | "Return or Exchange"
   | "Order Status"

@@ -42,6 +42,7 @@ Return:
   price = asks a product's price (দাম, কত টাকা, price).
   availability = asks whether a product is in stock (আছে?, available?).
   size_colour = asks about a specific size or colour, or which sizes/colours exist.
+  product_advice = asks whether a product suits hot, cold, rainy, summer, or winter weather, including romanized Bangla such as "gorome porte parbo?". Resolve references like "eta/eita/this one" from recent conversation history.
   delivery = delivery charge, delivery time, or delivery areas.
   return = return, refund, or exchange rules.
   order_status = where an existing order is or when it will arrive.
@@ -159,10 +160,10 @@ export async function handleCustomerMessage({ message, history = [] }: SupportRe
       if (!(error instanceof LlmError)) throw error;
       console.error("[support] reply drafting failed", error.message);
       reasons.push(`AI unavailable (${error.message}); used template draft`);
-      reply = replyWithRules(analysis, lookup);
+      reply = replyWithRules(analysis, lookup, data.products ?? [], message);
     }
   } else {
-    reply = replyWithRules(analysis, lookup);
+    reply = replyWithRules(analysis, lookup, data.products ?? [], message);
   }
 
   const unknownNumbers = ungroundedNumbers(reply, lookup.facts, customerTexts);
