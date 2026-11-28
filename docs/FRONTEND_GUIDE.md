@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This frontend is a responsive demonstration and integration surface for ReplyMate AI. UI behavior currently uses typed in-memory mock data. It intentionally does not implement MongoDB, authentication, OpenAI, Messenger, analytics, order, or payment backends.
+This frontend is a responsive demonstration and integration surface for ReplyMate AI. UI behavior currently uses typed in-memory mock data. It intentionally does not implement MongoDB, authentication, Gemini AI, Messenger, analytics, order, or payment backends.
 
 ## Stack
 
@@ -85,7 +85,7 @@ The interface visually requires owner review for complaints, angry sentiment, pa
 
 ## Environment variables
 
-Copy `.env.example` to `.env.local`. The example file contains no real values. Never expose MongoDB, OpenAI, Meta, or payment credentials through `NEXT_PUBLIC_` variables.
+Copy `.env.example` to `.env.local`. The example file contains no real values. Never expose MongoDB, Gemini, Meta, or payment credentials through `NEXT_PUBLIC_` variables.
 
 ## Quality checks
 
