@@ -26,7 +26,9 @@ This frontend is a responsive demonstration and integration surface for ReplyMat
 | `/policies` | Delivery, return, exchange, and payment policy UI |
 | `/orders` | Searchable order list |
 | `/orders/[id]` | Order details and status workflow |
-| `/payments` | COD and manual payment verification UI |
+| `/cart` | Cart builder and AI-generated customer checkout link |
+| `/checkout/demo` | Public demo checkout opened from a generated cart link |
+| `/payments` | Legacy route that redirects to the cart builder |
 | `/analytics` | Message, AI quality, intent, and order charts |
 | `/weather` | City-based clothing recommendation UI |
 | `/settings` | Shop, AI safety, and integration readiness settings |
@@ -64,7 +66,8 @@ When a backend endpoint becomes available:
 | `GET /api/conversations/[id]/messages` | Returns `Message[]` |
 | `GET /api/orders` | Returns `Order[]` |
 | `PATCH /api/orders/[id]/status` | Accepts `{ status }`, returns updated `Order` |
-| `PATCH /api/payments/manual` | Accepts payment verification decision |
+| `POST /api/checkout-links` | Accepts cart and customer details, returns a secure checkout URL |
+| `GET /api/checkout-links/[token]` | Returns the customer-facing checkout summary |
 | `GET /api/analytics/overview` | Returns dashboard and chart aggregates |
 | `POST /api/weather/recommend` | Accepts `{ city }`, returns weather and product matches |
 

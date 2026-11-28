@@ -1,78 +1,41 @@
 import Link from "next/link";
 import {
+  ArrowRight,
   Bot,
-  CheckCircle2,
-  CloudSun,
-  CreditCard,
-  Headphones,
-  Languages,
-  MessageCircleMore,
+  Check,
+  Inbox,
   PackageCheck,
   ShieldCheck,
   Sparkles,
-  Store,
 } from "lucide-react";
 
 const features = [
   {
-    icon: Languages,
-    title: "Bangla-English support",
-    description: "বাংলা, English এবং mixed-language customer message এক জায়গায় বুঝে reply draft তৈরি করে।",
+    icon: Inbox,
+    title: "One smart inbox",
+    description: "Keep every customer message and AI draft in one clear workspace.",
   },
   {
     icon: ShieldCheck,
-    title: "Owner stays in control",
-    description: "Complaint, payment এবং low-confidence reply পাঠানোর আগে owner review বাধ্যতামূলক।",
+    title: "Owner-approved AI",
+    description: "Review sensitive or uncertain replies before they reach a customer.",
   },
   {
     icon: PackageCheck,
-    title: "Chat থেকে order",
-    description: "Product, variant, customer ও delivery information সংগ্রহ করে draft order তৈরি করা যায়।",
-  },
-  {
-    icon: Store,
-    title: "Product knowledge",
-    description: "Price, size, colour, stock এবং policy data থেকে grounded উত্তর দেখানো হয়।",
-  },
-  {
-    icon: CloudSun,
-    title: "Weather recommendations",
-    description: "বাংলাদেশের শহরের weather অনুযায়ী উপযুক্ত clothing item সাজেস্ট করে।",
-  },
-  {
-    icon: CreditCard,
-    title: "Payment tracking",
-    description: "COD, manual bKash, Nagad এবং SSLCommerz sandbox status একসঙ্গে দেখা যায়।",
-  },
-];
-
-const workflow = [
-  {
-    icon: MessageCircleMore,
-    title: "Customer message আসে",
-    description: "Messenger অথবা built-in simulator থেকে Bangla-English message পাওয়া যায়।",
-  },
-  {
-    icon: Bot,
-    title: "AI safe draft বানায়",
-    description: "Intent, sentiment ও confidence সহ shop data-ভিত্তিক reply draft প্রস্তুত হয়।",
-  },
-  {
-    icon: Headphones,
-    title: "Owner সিদ্ধান্ত নেয়",
-    description: "Owner reply approve, edit, reject বা নিজে manual reply পাঠাতে পারে।",
+    title: "Orders from chat",
+    description: "Turn conversations into organized orders without losing context.",
   },
 ];
 
 function Brand() {
   return (
-    <div className="flex items-center gap-3">
-      <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#F97316] text-white shadow-sm">
-        <Sparkles size={20} />
+    <div className="flex items-center gap-2.5">
+      <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#F97316] text-white shadow-sm">
+        <Sparkles size={18} />
       </div>
       <div>
-        <p className="text-lg font-black leading-none">ReplyMate AI</p>
-        <p className="mt-1 text-xs font-bold uppercase tracking-[0.16em] text-[#C2410C]">Commerce support desk</p>
+        <p className="text-base font-black leading-none">ReplyMate AI</p>
+        <p className="mt-1 text-[9px] font-bold uppercase tracking-[0.18em] text-[#C2410C]">Commerce desk</p>
       </div>
     </div>
   );
@@ -80,156 +43,136 @@ function Brand() {
 
 export default function HomePage() {
   return (
-    <main className="min-h-screen bg-[#FFF7ED] text-[#171717]">
-      <header className="sticky top-0 z-40 border-b border-[#FED7AA]/80 bg-[#FFF7ED]/95 backdrop-blur">
-        <div className="mx-auto flex h-18 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+    <main className="min-h-screen bg-[#FFF9F2] text-[#171717]">
+      <header className="border-b border-[#FED7AA]/70 bg-[#FFF9F2]/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
           <Link href="/" aria-label="ReplyMate AI home" className="focus-ring rounded-xl">
             <Brand />
           </Link>
 
-          <nav aria-label="Main navigation" className="hidden items-center gap-7 md:flex">
-            <a href="#features" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">Features</a>
-            <a href="#workflow" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">How it works</a>
-            <a href="#safety" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">AI safety</a>
+          <nav aria-label="Main navigation" className="hidden items-center gap-6 md:flex">
+            <Link href="/dashboard" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">
+              Features
+            </Link>
+            <Link href="/simulator" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">
+              Chat demo
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2">
-            <Link href="/login" className="focus-ring inline-flex h-10 items-center rounded-xl border border-[#FED7AA] bg-white px-3.5 text-sm font-bold transition hover:bg-[#FFEDD5] sm:px-4">
-              Owner login
+            <Link href="/login" className="focus-ring inline-flex h-9 items-center rounded-xl px-3 text-sm font-bold text-[#57534E] transition hover:bg-[#FFEDD5]">
+              Log in
             </Link>
-            <Link href="/dashboard" className="focus-ring hidden h-10 items-center rounded-xl bg-[#F97316] px-4 text-sm font-bold text-white transition hover:bg-[#EA580C] sm:inline-flex">
-              View demo
+            <Link href="/signup" className="focus-ring inline-flex h-9 items-center rounded-xl bg-[#171717] px-4 text-sm font-bold text-white transition hover:bg-[#292524]">
+              Sign up
             </Link>
           </div>
         </div>
       </header>
 
       <section className="relative overflow-hidden border-b border-[#FED7AA]/70">
-        <div className="absolute -right-32 top-10 h-80 w-80 rounded-full border-[64px] border-[#F97316]/10" />
-        <div className="mx-auto grid max-w-7xl gap-12 px-4 py-16 sm:px-6 sm:py-20 lg:grid-cols-[1fr_.92fr] lg:items-center lg:px-8 lg:py-24">
-          <div className="relative">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#FDBA74] bg-[#FFEDD5] px-3 py-1.5 text-sm font-bold text-[#9A3412]">
+        <div className="absolute -right-28 top-4 h-72 w-72 rounded-full border-[54px] border-[#F97316]/10" />
+        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-14 sm:px-6 sm:py-20 lg:grid-cols-[1.03fr_.97fr] lg:items-center lg:px-8 lg:py-24">
+          <div className="relative max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#FDBA74] bg-white px-3 py-1.5 text-xs font-bold text-[#9A3412]">
               <span className="h-2 w-2 rounded-full bg-[#F97316]" />
-              Built for Bangladeshi Facebook shops
+              Built for growing online shops
             </span>
-            <h1 className="mt-6 max-w-3xl text-4xl font-black leading-[1.08] tracking-tight sm:text-5xl lg:text-6xl">
-              Customer message থেকে order—সবকিছু এক জায়গায়।
+            <h1 className="mt-5 text-4xl font-black leading-[1.06] tracking-[-0.04em] sm:text-5xl lg:text-[3.6rem]">
+              Messages, replies, and orders—together.
             </h1>
-            <p className="mt-6 max-w-2xl text-base leading-8 text-[#57534E] sm:text-lg">
-              ReplyMate AI ছোট online clothing shop-কে Bangla-English customer message বুঝতে, safe reply draft বানাতে এবং conversation থেকে order manage করতে সাহায্য করে।
+            <p className="mt-5 max-w-xl text-base leading-7 text-[#57534E] sm:text-lg">
+              ReplyMate helps shop owners answer faster, review AI replies, and manage orders from one simple dashboard.
             </p>
-            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-              <Link href="/login" className="focus-ring inline-flex h-12 items-center justify-center rounded-xl bg-[#F97316] px-6 text-base font-bold text-white shadow-lg shadow-orange-900/10 transition hover:bg-[#EA580C]">
-                Login to owner portal
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row">
+              <Link href="/signup" className="focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-[#F97316] px-5 text-sm font-bold text-white shadow-lg shadow-orange-900/10 transition hover:bg-[#EA580C]">
+                Create owner account <ArrowRight size={16} />
               </Link>
-              <Link href="/simulator" className="focus-ring inline-flex h-12 items-center justify-center rounded-xl border border-[#FED7AA] bg-white px-6 text-base font-bold transition hover:bg-[#FFEDD5]">
-                Try chat simulator
+              <Link href="/dashboard" className="focus-ring inline-flex h-11 items-center justify-center rounded-xl border border-[#FED7AA] bg-white px-5 text-sm font-bold transition hover:bg-[#FFEDD5]">
+                Explore features
               </Link>
             </div>
-            <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-sm font-semibold text-[#57534E]">
-              <span className="flex items-center gap-2"><CheckCircle2 size={17} className="text-[#EA580C]" />No Meta credentials needed for demo</span>
-              <span className="flex items-center gap-2"><CheckCircle2 size={17} className="text-[#EA580C]" />Owner approval for risky replies</span>
+            <div className="mt-6 flex flex-wrap gap-x-5 gap-y-2 text-xs font-semibold text-[#57534E]">
+              <span className="flex items-center gap-1.5"><Check size={15} className="text-[#EA580C]" />Free demo</span>
+              <span className="flex items-center gap-1.5"><Check size={15} className="text-[#EA580C]" />No Meta setup needed</span>
+              <span className="flex items-center gap-1.5"><Check size={15} className="text-[#EA580C]" />Owner stays in control</span>
             </div>
           </div>
 
-          <div className="relative">
-            <div className="absolute -inset-4 rounded-[2rem] bg-[#F97316]/10" />
-            <div className="relative overflow-hidden rounded-[1.75rem] border border-[#FDBA74] bg-white shadow-[0_28px_80px_rgba(120,53,15,0.16)]">
+          <div className="relative mx-auto w-full max-w-lg">
+            <div className="absolute -inset-3 rounded-[1.75rem] bg-[#F97316]/10" />
+            <div className="relative overflow-hidden rounded-3xl border border-[#FDBA74] bg-white shadow-[0_24px_70px_rgba(120,53,15,0.14)]">
               <div className="flex items-center justify-between border-b border-[#FFEDD5] px-5 py-4">
                 <div className="flex items-center gap-3">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#171717] text-sm font-black text-white">NJ</div>
-                  <div><p className="font-black">Nusrat Jahan</p><p className="text-xs text-[#78716C]">Messenger · Active now</p></div>
+                  <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#171717] text-white"><Bot size={17} /></div>
+                  <div><p className="text-sm font-black">AI reply review</p><p className="mt-0.5 text-[11px] text-[#78716C]">New customer message</p></div>
                 </div>
-                <span className="rounded-full bg-[#FFEDD5] px-3 py-1 text-xs font-bold text-[#C2410C]">Pending review</span>
+                <span className="rounded-full bg-[#FFEDD5] px-2.5 py-1 text-[10px] font-bold text-[#C2410C]">Needs approval</span>
               </div>
-              <div className="space-y-4 bg-[#FFFDF9] p-5 sm:p-6">
-                <div className="max-w-[86%] rounded-2xl rounded-tl-sm border border-[#FED7AA] bg-white px-4 py-3 text-sm leading-6">
-                  Black hoodie XL আছে? Comilla delivery charge কত?
+              <div className="space-y-3 bg-[#FFFDF9] p-5">
+                <div className="max-w-[82%] rounded-2xl rounded-tl-sm border border-[#FED7AA] bg-white px-4 py-3 text-sm leading-6">
+                  Is the black hoodie available in large?
                 </div>
-                <div className="ml-auto max-w-[90%] rounded-2xl rounded-tr-sm bg-[#171717] px-4 py-3 text-sm leading-6 text-white">
-                  Black XL বর্তমানে নেই। Black L আছে ৮টি। Comilla delivery charge ৳130। চাইলে L size-এর measurement পাঠাতে পারি।
+                <div className="ml-auto max-w-[88%] rounded-2xl rounded-tr-sm bg-[#171717] px-4 py-3 text-sm leading-6 text-white">
+                  Yes, the black hoodie is available in large. Eight items are currently in stock.
                 </div>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="rounded-xl bg-[#FFEDD5] p-3"><p className="text-xs font-semibold text-[#78716C]">Intent</p><p className="mt-1 text-sm font-black">Size & colour</p></div>
-                  <div className="rounded-xl bg-[#FFEDD5] p-3"><p className="text-xs font-semibold text-[#78716C]">Sentiment</p><p className="mt-1 text-sm font-black">Normal</p></div>
-                  <div className="rounded-xl bg-[#FFEDD5] p-3"><p className="text-xs font-semibold text-[#78716C]">Confidence</p><p className="mt-1 text-sm font-black">94%</p></div>
+                <div className="grid grid-cols-3 gap-2 pt-1 text-center">
+                  {[["Intent", "Stock"], ["Tone", "Friendly"], ["Confidence", "94%"]].map(([label, value]) => (
+                    <div key={label} className="rounded-xl bg-[#FFEDD5] px-2 py-2.5">
+                      <p className="text-[9px] font-bold uppercase tracking-wider text-[#78716C]">{label}</p>
+                      <p className="mt-1 text-xs font-black">{value}</p>
+                    </div>
+                  ))}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-[#FFEDD5] p-4">
-                <button className="focus-ring h-11 rounded-xl bg-[#F97316] text-sm font-bold text-white hover:bg-[#EA580C]">Approve reply</button>
-                <button className="focus-ring h-11 rounded-xl border border-[#FED7AA] bg-white text-sm font-bold hover:bg-[#FFF7ED]">Edit draft</button>
+                <button className="focus-ring h-10 rounded-xl bg-[#F97316] text-xs font-bold text-white transition hover:bg-[#EA580C]">Approve reply</button>
+                <button className="focus-ring h-10 rounded-xl border border-[#FED7AA] bg-white text-xs font-bold transition hover:bg-[#FFF7ED]">Edit draft</button>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <section id="features" className="scroll-mt-24 py-16 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="max-w-2xl">
-            <p className="text-sm font-black uppercase tracking-[0.18em] text-[#EA580C]">Complete shop workspace</p>
-            <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">Reply দেওয়া থেকে delivery পর্যন্ত</h2>
-            <p className="mt-4 text-base leading-7 text-[#57534E]">Customer support এবং order operations-এর দরকারি interfaceগুলো একটি responsive owner dashboard-এ রাখা হয়েছে।</p>
-          </div>
-          <div className="mt-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {features.map((feature) => (
-              <article key={feature.title} className="rounded-2xl border border-[#FED7AA] bg-white p-6 shadow-[0_12px_35px_rgba(120,53,15,0.05)]">
-                <div className="grid h-11 w-11 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><feature.icon size={20} /></div>
-                <h3 className="mt-5 text-lg font-black">{feature.title}</h3>
-                <p className="mt-2 text-base leading-7 text-[#57534E]">{feature.description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="workflow" className="scroll-mt-24 border-y border-[#FED7AA] bg-white py-16 sm:py-20">
-        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-          <div className="text-center">
-            <p className="text-sm font-black uppercase tracking-[0.18em] text-[#EA580C]">Simple owner workflow</p>
-            <h2 className="mt-3 text-3xl font-black tracking-tight sm:text-4xl">AI কাজ করে, সিদ্ধান্ত থাকে আপনার</h2>
-          </div>
-          <div className="mt-10 grid gap-4 lg:grid-cols-3">
-            {workflow.map((step) => (
-              <article key={step.title} className="rounded-2xl border border-[#FED7AA] bg-[#FFF7ED] p-6">
-                <div className="grid h-12 w-12 place-items-center rounded-2xl bg-[#171717] text-[#FDBA74]"><step.icon size={21} /></div>
-                <h3 className="mt-5 text-xl font-black">{step.title}</h3>
-                <p className="mt-3 text-base leading-7 text-[#57534E]">{step.description}</p>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section id="safety" className="scroll-mt-24 py-16 sm:py-20">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 lg:grid-cols-[.8fr_1.2fr] lg:items-center lg:px-8">
+      <section className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8">
+        <div className="mb-7 flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
-            <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#171717] text-[#FDBA74]"><ShieldCheck size={26} /></div>
-            <h2 className="mt-5 text-3xl font-black tracking-tight sm:text-4xl">Safe replies, real shop data</h2>
-            <p className="mt-4 text-base leading-7 text-[#57534E]">ReplyMate AI price, stock, delivery charge বা policy নিজে থেকে বানিয়ে বলে না। সংরক্ষিত shop data না থাকলে owner-এর কাছে message পাঠায়।</p>
+            <p className="text-xs font-black uppercase tracking-[0.18em] text-[#EA580C]">Core features</p>
+            <h2 className="mt-2 text-2xl font-black tracking-tight sm:text-3xl">Everything you need. Nothing you do not.</h2>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {["Complaint বা angry customer", "Payment-related message", "Low-confidence AI draft", "Unknown বা sensitive question"].map((item) => (
-              <div key={item} className="flex items-center gap-3 rounded-2xl border border-[#FED7AA] bg-white p-4 text-base font-bold">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#FFEDD5] text-[#C2410C]"><CheckCircle2 size={16} /></span>
-                {item}
-              </div>
-            ))}
-          </div>
+          <Link href="/dashboard" className="focus-ring inline-flex w-fit items-center gap-1.5 rounded-lg text-sm font-bold text-[#C2410C] hover:underline">
+            View the dashboard <ArrowRight size={15} />
+          </Link>
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          {features.map((feature) => (
+            <article key={feature.title} className="rounded-2xl border border-[#FED7AA] bg-white p-5">
+              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><feature.icon size={19} /></div>
+              <h3 className="mt-4 text-base font-black">{feature.title}</h3>
+              <p className="mt-2 text-sm leading-6 text-[#57534E]">{feature.description}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      <section className="px-4 pb-16 sm:px-6 sm:pb-20 lg:px-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-6 rounded-[1.75rem] bg-[#171717] px-6 py-9 text-white sm:px-10 sm:py-11 lg:flex-row lg:items-center">
-          <div><p className="text-sm font-bold uppercase tracking-[0.18em] text-[#FDBA74]">University demo ready</p><h2 className="mt-2 text-2xl font-black sm:text-3xl">Owner portal ঘুরে দেখুন</h2><p className="mt-2 max-w-2xl text-base leading-7 text-[#D6D3D1]">Typed mock data ব্যবহার করে সব major frontend workflow credentials ছাড়াই পরীক্ষা করা যাবে।</p></div>
-          <Link href="/login" className="focus-ring inline-flex h-12 shrink-0 items-center justify-center rounded-xl bg-[#F97316] px-6 text-base font-bold text-white transition hover:bg-[#EA580C]">Open login portal</Link>
+      <section className="px-4 pb-14 sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 rounded-3xl bg-[#171717] px-6 py-8 text-white sm:flex-row sm:items-center sm:px-8">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#FDBA74]">Owner access</p>
+            <h2 className="mt-2 text-2xl font-black">Ready to set up your shop?</h2>
+            <p className="mt-2 text-sm text-[#D6D3D1]">Create an owner account, or log in if you are already registered.</p>
+          </div>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Link href="/login" className="focus-ring inline-flex h-11 items-center justify-center rounded-xl border border-white/20 px-5 text-sm font-bold transition hover:bg-white/10">Log in</Link>
+            <Link href="/signup" className="focus-ring inline-flex h-11 items-center justify-center rounded-xl bg-[#F97316] px-5 text-sm font-bold transition hover:bg-[#EA580C]">Register now</Link>
+          </div>
         </div>
       </section>
 
       <footer className="border-t border-[#FED7AA] bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-7 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
+        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8">
           <Brand />
-          <p className="text-sm text-[#78716C]">Demo data only · No real customer or payment information</p>
+          <p className="text-xs text-[#78716C]">Demo workspace · No real customer or payment data</p>
         </div>
       </footer>
     </main>

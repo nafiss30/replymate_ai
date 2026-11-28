@@ -15,7 +15,7 @@ The `feature/nafis-frontend-ai` branch contains the complete responsive frontend
 - Products and variants
 - Shop policies
 - Orders list and order details
-- Manual payment verification
+- Cart builder with AI-generated customer checkout links
 - Analytics
 - Weather-aware clothing recommendations
 - Settings and integration status

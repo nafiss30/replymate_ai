@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, Bot, CheckCircle2, Clock3, MessageSquareText, Package, Sparkles, TriangleAlert } from "lucide-react";
+import { ArrowRight, Bot, CheckCircle2, Clock3, MessageSquareText, Package, ShoppingCart, Sparkles, TriangleAlert } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,10 +9,31 @@ import { conversations, dashboardStats, orderSummary, orders } from "@/data/mock
 
 const icons = [MessageSquareText, Clock3, Bot, TriangleAlert, Package, CheckCircle2, MessageSquareText];
 
+const workspaceSteps = [
+  { icon: MessageSquareText, title: "Review messages", description: "See every customer conversation.", href: "/inbox" },
+  { icon: Bot, title: "Approve AI drafts", description: "Check sensitive replies before sending.", href: "/inbox" },
+  { icon: ShoppingCart, title: "Build the cart", description: "Add items and create a payment link.", href: "/cart" },
+  { icon: Package, title: "Manage orders", description: "Track orders from request to delivery.", href: "/orders" },
+];
+
 export default function DashboardPage() {
   return (
     <div className="animate-fade-in">
-      <PageHeader eyebrow="Wednesday · 19 November" title="Good morning, Nafis" description="Here’s what is happening across your conversations, approvals, and orders today." actions={<><Button variant="secondary"><Sparkles size={16} />AI health: 94%</Button><Link href="/inbox" className="focus-ring inline-flex h-11 items-center gap-2 rounded-xl bg-[#F97316] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#EA580C]">Review inbox <ArrowRight size={16} /></Link></>} />
+      <PageHeader eyebrow="Workspace overview" title="Good morning, Nafis" description="Here is what is happening across your conversations, approvals, and orders today." actions={<><Button variant="secondary"><Sparkles size={16} />AI health: 94%</Button><Link href="/inbox" className="focus-ring inline-flex h-11 items-center gap-2 rounded-xl bg-[#F97316] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#EA580C]">Review inbox <ArrowRight size={16} /></Link></>} />
+
+      <section aria-labelledby="workspace-guide" className="mb-6">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div><h2 id="workspace-guide" className="text-base font-black">Your workspace, step by step</h2><p className="mt-1 text-xs text-[#78716C]">Open any area to explore the demo.</p></div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {workspaceSteps.map((step, index) => (
+            <Link key={step.title} href={step.href} className="focus-ring group flex items-start gap-3 rounded-2xl border border-[#FED7AA] bg-white p-4 transition hover:-translate-y-0.5 hover:border-[#FDBA74] hover:shadow-sm">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><step.icon size={17} /></span>
+              <span className="min-w-0"><span className="text-[10px] font-black uppercase tracking-wider text-[#C2410C]">Step {index + 1}</span><span className="mt-0.5 block text-sm font-black">{step.title}</span><span className="mt-1 block text-xs leading-5 text-[#78716C]">{step.description}</span></span>
+            </Link>
+          ))}
+        </div>
+      </section>
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {dashboardStats.map((stat, index) => {

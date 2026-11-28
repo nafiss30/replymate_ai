@@ -4,8 +4,8 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import {
-  BarChart3, Boxes, ChevronDown, CircleHelp, CloudSun, CreditCard, FileText, Inbox,
-  LayoutDashboard, Menu, MessageCircleMore, PackageCheck, Search, Settings, Sparkles, X, Bell,
+  BarChart3, Boxes, ChevronDown, CircleHelp, CloudSun, FileText, Inbox,
+  LayoutDashboard, Menu, MessageCircleMore, PackageCheck, Search, Settings, ShoppingCart, Sparkles, X, Bell,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ const navigation = [
   { label: "Products", href: "/products", icon: Boxes },
   { label: "Policies", href: "/policies", icon: FileText },
   { label: "Orders", href: "/orders", icon: PackageCheck },
-  { label: "Payments", href: "/payments", icon: CreditCard },
+  { label: "Cart", href: "/cart", icon: ShoppingCart, badge: "2" },
   { label: "Analytics", href: "/analytics", icon: BarChart3 },
   { label: "Weather guide", href: "/weather", icon: CloudSun },
   { label: "Settings", href: "/settings", icon: Settings },

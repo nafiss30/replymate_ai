@@ -37,12 +37,12 @@ const portalFeatures = [
   {
     icon: ShieldCheck,
     title: "Owner approval",
-    description: "Review complaints, payments, and uncertain replies before sending.",
+    description: "Review complaints and uncertain replies before sending.",
   },
   {
     icon: PackageCheck,
     title: "Order workspace",
-    description: "Track order, delivery, and payment status from the dashboard.",
+    description: "Build carts and track every order through delivery.",
   },
 ];
 
@@ -100,7 +100,7 @@ export default function LoginPage() {
             Reply, review, and manage every order with confidence.
           </h1>
           <p className="mt-5 max-w-lg text-base leading-8 text-[#D6D3D1]">
-            আপনার shop-এর conversations, AI drafts, products, orders এবং payments একটি secure owner portal থেকে manage করুন।
+            Manage conversations, AI drafts, products, and orders from one secure owner workspace.
           </p>
 
           <div className="mt-8 space-y-3">
@@ -142,6 +142,10 @@ export default function LoginPage() {
           <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Welcome back</h2>
           <p className="mt-3 text-base leading-7 text-[#78716C]">
             Sign in to manage customer conversations, approvals, and orders.
+          </p>
+
+          <p className="mt-3 text-sm text-[#78716C]">
+            New shop owner? <Link href="/signup" className="font-bold text-[#C2410C] hover:underline">Create an account</Link>
           </p>
 
           <form onSubmit={handleSubmit(signIn)} className="mt-8 space-y-5" noValidate>
