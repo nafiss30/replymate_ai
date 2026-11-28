@@ -1,9 +1,18 @@
+import { deriveProductFields, productStatus } from "@/lib/catalog";
 import type { Conversation, Order, Payment, Policy, Product, WeatherRecommendation } from "@/types";
 
-export const products: Product[] = [
+type SeedProduct = Omit<Product, "sizes" | "colours" | "stock" | "status">;
+
+// Sizes, colours, total stock, and status are derived from variants so seed data stays consistent.
+const withDerivedStock = (product: SeedProduct): Product => {
+  const derived = deriveProductFields({ ...product, sizes: [], colours: [], stock: 0 });
+  return { ...derived, status: productStatus(derived.stock) };
+};
+
+export const products: Product[] = ([
   {
-    id: "prod-001", name: "Midnight Oversized Hoodie", emoji: "🧥", price: 1890, category: "Hoodie",
-    fabric: "320 GSM brushed cotton", season: "Winter", warmth: "Warm", weatherTags: ["cold", "warm", "dry"], status: "Active",
+    id: "prod-001", name: "Midnight Oversized Hoodie", image: "", description: "Relaxed oversized fit with a kangaroo pocket and ribbed cuffs. Heavyweight brushed cotton keeps you warm on winter evenings.", emoji: "🧥", price: 1890, category: "Hoodie",
+    fabric: "320 GSM brushed cotton", season: "Winter", warmth: "Warm", weatherTags: ["cold", "warm", "dry"],
     variants: [
       { id: "v-1", size: "M", colour: "Black", stock: 12, sku: "MOH-BLK-M" },
       { id: "v-2", size: "L", colour: "Black", stock: 8, sku: "MOH-BLK-L" },
@@ -11,8 +20,8 @@ export const products: Product[] = [
     ],
   },
   {
-    id: "prod-002", name: "Breeze Cotton Shirt", emoji: "👔", price: 1290, category: "Shirt",
-    fabric: "Premium breathable cotton", season: "Summer", warmth: "Light", weatherTags: ["hot", "light", "humid"], status: "Active",
+    id: "prod-002", name: "Breeze Cotton Shirt", image: "", description: "Regular-fit button-down in breathable cotton, ideal for hot and humid days. Machine washable.", emoji: "👔", price: 1290, category: "Shirt",
+    fabric: "Premium breathable cotton", season: "Summer", warmth: "Light", weatherTags: ["hot", "light", "humid"],
     variants: [
       { id: "v-4", size: "M", colour: "White", stock: 16, sku: "BCS-WHT-M" },
       { id: "v-5", size: "L", colour: "Sky", stock: 11, sku: "BCS-SKY-L" },
@@ -20,8 +29,8 @@ export const products: Product[] = [
     ],
   },
   {
-    id: "prod-003", name: "Urban Cargo Trouser", emoji: "👖", price: 1590, category: "Trouser",
-    fabric: "Stretch twill", season: "All season", warmth: "Medium", weatherTags: ["mild", "dry", "versatile"], status: "Low stock",
+    id: "prod-003", name: "Urban Cargo Trouser", image: "", description: "Tapered cargo trouser with six pockets and a stretch waistband for all-day comfort.", emoji: "👖", price: 1590, category: "Trouser",
+    fabric: "Stretch twill", season: "All season", warmth: "Medium", weatherTags: ["mild", "dry", "versatile"],
     variants: [
       { id: "v-7", size: "30", colour: "Black", stock: 2, sku: "UCT-BLK-30" },
       { id: "v-8", size: "32", colour: "Khaki", stock: 4, sku: "UCT-KHK-32" },
@@ -29,16 +38,16 @@ export const products: Product[] = [
     ],
   },
   {
-    id: "prod-004", name: "Monsoon Shell Jacket", emoji: "🌧️", price: 2290, category: "Jacket",
-    fabric: "Water-resistant polyester", season: "Monsoon", warmth: "Medium", weatherTags: ["rainy", "windy", "light"], status: "Active",
+    id: "prod-004", name: "Monsoon Shell Jacket", image: "", description: "Lightweight hooded shell with taped seams that sheds monsoon showers and packs into its own pocket.", emoji: "🌧️", price: 2290, category: "Jacket",
+    fabric: "Water-resistant polyester", season: "Monsoon", warmth: "Medium", weatherTags: ["rainy", "windy", "light"],
     variants: [
       { id: "v-10", size: "M", colour: "Orange", stock: 6, sku: "MSJ-ORG-M" },
       { id: "v-11", size: "L", colour: "Black", stock: 9, sku: "MSJ-BLK-L" },
     ],
   },
   {
-    id: "prod-005", name: "Everyday Basic Tee", emoji: "👕", price: 690, category: "T-shirt",
-    fabric: "Combed cotton", season: "Summer", warmth: "Light", weatherTags: ["hot", "light", "casual"], status: "Active",
+    id: "prod-005", name: "Everyday Basic Tee", image: "", description: "Soft crew-neck tee in combed cotton. A breathable everyday staple.", emoji: "👕", price: 690, category: "T-shirt",
+    fabric: "Combed cotton", season: "Summer", warmth: "Light", weatherTags: ["hot", "light", "casual"],
     variants: [
       { id: "v-12", size: "S", colour: "Cream", stock: 22, sku: "EBT-CRM-S" },
       { id: "v-13", size: "M", colour: "Black", stock: 18, sku: "EBT-BLK-M" },
@@ -46,14 +55,14 @@ export const products: Product[] = [
     ],
   },
   {
-    id: "prod-006", name: "Classic Knit Sweater", emoji: "🧶", price: 1690, category: "Sweater",
-    fabric: "Soft acrylic knit", season: "Winter", warmth: "Warm", weatherTags: ["cold", "warm", "cozy"], status: "Out of stock",
+    id: "prod-006", name: "Classic Knit Sweater", image: "", description: "Crew-neck knit sweater with a soft hand feel for cold mornings.", emoji: "🧶", price: 1690, category: "Sweater",
+    fabric: "Soft acrylic knit", season: "Winter", warmth: "Warm", weatherTags: ["cold", "warm", "cozy"],
     variants: [
       { id: "v-15", size: "M", colour: "Brown", stock: 0, sku: "CKS-BRN-M" },
       { id: "v-16", size: "L", colour: "Cream", stock: 0, sku: "CKS-CRM-L" },
     ],
   },
-];
+] satisfies SeedProduct[]).map(withDerivedStock);
 
 export const conversations: Conversation[] = [
   {
@@ -111,11 +120,12 @@ export const conversations: Conversation[] = [
 ];
 
 export const policies: Policy[] = [
-  { id: "pol-1", title: "Inside Dhaka delivery", description: "Delivery charge ৳80. Estimated delivery within 1–2 business days.", enabled: true, updatedAt: "Today" },
-  { id: "pol-2", title: "Outside Dhaka delivery", description: "Delivery charge ৳130. Estimated delivery within 3–5 business days.", enabled: true, updatedAt: "Today" },
-  { id: "pol-3", title: "Exchange policy", description: "Size exchange is available within 3 days of delivery when the product is unworn and tags are intact.", enabled: true, updatedAt: "2 days ago" },
-  { id: "pol-4", title: "Return policy", description: "Returns are accepted only for damaged or incorrect products with an unboxing video.", enabled: true, updatedAt: "2 days ago" },
-  { id: "pol-5", title: "Payment methods", description: "Cash on Delivery, manual bKash/Nagad verification, and SSLCommerz sandbox demonstration.", enabled: true, updatedAt: "5 days ago" },
+  { id: "pol-1", type: "delivery", title: "Inside Dhaka delivery", zone: "Inside Dhaka", deliveryCharge: 80, deliveryTime: "1–2 business days", description: "Delivered by courier within Dhaka city.", enabled: true, updatedAt: "2026-11-28T04:00:00.000Z" },
+  { id: "pol-2", type: "delivery", title: "Outside Dhaka delivery", zone: "Outside Dhaka", deliveryCharge: 130, deliveryTime: "3–5 business days", description: "Nationwide courier delivery to all districts.", enabled: true, updatedAt: "2026-11-28T04:00:00.000Z" },
+  { id: "pol-6", type: "delivery", title: "Same-day Dhaka delivery", zone: "Same-day Dhaka", deliveryCharge: 150, deliveryTime: "Same day for orders confirmed before 12 PM", description: "Available in selected Dhaka areas.", enabled: true, updatedAt: "2026-11-28T04:00:00.000Z" },
+  { id: "pol-3", type: "exchange", title: "Exchange policy", description: "Size exchange is available within 3 days of delivery when the product is unworn and tags are intact.", enabled: true, updatedAt: "2026-11-26T04:00:00.000Z" },
+  { id: "pol-4", type: "return", title: "Return policy", description: "Returns are accepted only for damaged or incorrect products with an unboxing video.", enabled: true, updatedAt: "2026-11-26T04:00:00.000Z" },
+  { id: "pol-5", type: "payment", title: "Payment methods", description: "Cash on Delivery, manual bKash/Nagad verification, and SSLCommerz sandbox demonstration.", enabled: true, updatedAt: "2026-11-23T04:00:00.000Z" },
 ];
 
 export const orders: Order[] = [

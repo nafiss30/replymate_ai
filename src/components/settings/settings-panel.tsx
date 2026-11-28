@@ -9,7 +9,7 @@ import { Input, Label, Select } from "@/components/ui/field";
 
 const integrations = [
   { name: "MongoDB Atlas", description: "Database connection is owned by Omi", icon: Store, status: "Awaiting backend" },
-  { name: "OpenAI Responses API", description: "Server-side AI connection is owned by Farzana", icon: Bot, status: "Awaiting backend" },
+  { name: "Google Gemini API", description: "Server-side AI connection is owned by Farzana", icon: Bot, status: "Awaiting backend" },
   { name: "Meta Messenger", description: "Test Page webhook and Send API", icon: MessageCircleMore, status: "Not connected" },
   { name: "Open-Meteo", description: "Weather recommendation data provider", icon: CloudSun, status: "Demo data" },
   { name: "SSLCommerz Sandbox", description: "Sandbox payment demonstration", icon: CreditCard, status: "Placeholder" },

@@ -34,6 +34,8 @@ export interface Conversation {
   unread: number;
   updatedAt: string;
   priority?: "high" | "normal";
+  /** Why the AI held this draft for owner approval (set by /api/support/reply escalations). */
+  reviewReasons?: string[];
   messages: Message[];
 }
 
@@ -45,25 +47,44 @@ export interface ProductVariant {
   sku: string;
 }
 
+export type ProductStatus = "Active" | "Low stock" | "Out of stock";
+
 export interface Product {
   id: string;
   name: string;
+  /** Image URL; the UI falls back to `emoji` when empty. */
+  image?: string;
   emoji: string;
   price: number;
+  description: string;
+  sizes: string[];
+  colours: string[];
+  /** Total units on hand. When `variants` exist this is their summed stock. */
+  stock: number;
   category: string;
   fabric: string;
   season: string;
   warmth: "Light" | "Medium" | "Warm";
   weatherTags: string[];
-  status: "Active" | "Low stock" | "Out of stock";
+  /** Derived from `stock`; never stored. */
+  status: ProductStatus;
+  /** Optional per size/colour stock breakdown. */
   variants: ProductVariant[];
 }
 
+export type PolicyType = "delivery" | "return" | "exchange" | "payment" | "custom";
+
 export interface Policy {
   id: string;
+  type: PolicyType;
   title: string;
   description: string;
   enabled: boolean;
+  /** Delivery policies only: zone name, charge in BDT, and delivery time text. */
+  zone?: string;
+  deliveryCharge?: number;
+  deliveryTime?: string;
+  /** ISO timestamp. */
   updatedAt: string;
 }
 

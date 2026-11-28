@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Filter, Search, SlidersHorizontal } from "lucide-react";
-import { conversations } from "@/data/mock-data";
-import type { ConversationStatus } from "@/types";
+import { api } from "@/lib/api/client";
+import type { Conversation, ConversationStatus } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
@@ -15,10 +15,19 @@ const toneForStatus = (status: ConversationStatus) => status === "Complaint" ? "
 export function InboxList() {
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("All");
-  const filtered = useMemo(() => conversations.filter((item) => {
+  const [conversations, setConversations] = useState<Conversation[] | null>(null);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    api.conversations.list().then(items => active && setConversations(items)).catch(() => active && setLoadError(true));
+    return () => { active = false; };
+  }, []);
+
+  const filtered = useMemo(() => (conversations ?? []).filter((item) => {
     const matchesQuery = `${item.customer.name} ${item.preview} ${item.intent}`.toLowerCase().includes(query.toLowerCase());
     return matchesQuery && (status === "All" || item.status === status);
-  }), [query, status]);
+  }), [conversations, query, status]);
 
   return (
     <>
@@ -31,7 +40,7 @@ export function InboxList() {
           </div>
         </div>
       </Card>
-      {filtered.length === 0 ? <EmptyState title="No conversations found" description="Try a different customer name or status filter." /> : (
+      {loadError ? <EmptyState title="Couldn't load conversations" description="Refresh the page to try again." /> : conversations === null ? <div className="h-96 animate-pulse rounded-2xl bg-[#FFEDD5]" /> : filtered.length === 0 ? <EmptyState title="No conversations found" description="Try a different customer name or status filter." /> : (
         <Card className="overflow-hidden">
           <div className="hidden grid-cols-[1.3fr_1.4fr_.7fr_.7fr_.7fr] gap-4 border-b border-[#FFEDD5] bg-[#FFF7ED] px-6 py-3 text-[10px] font-bold uppercase tracking-wider text-[#78716C] lg:grid"><span>Customer</span><span>Latest message</span><span>Intent</span><span>AI confidence</span><span>Status</span></div>
           <div className="divide-y divide-[#FFEDD5]">
