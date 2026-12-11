@@ -46,6 +46,7 @@ const benefits = [
 export default function SignupPage() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   const {
     register,
@@ -63,9 +64,20 @@ export default function SignupPage() {
     },
   });
 
-  const createAccount = async () => {
-    await new Promise((resolve) => window.setTimeout(resolve, 600));
+  const createAccount = async (values: SignupValues) => {
+    setServerError("");
+    const response = await fetch("/api/auth/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ownerName: values.ownerName, shopName: values.shopName, email: values.email, phone: values.phone, password: values.password }),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { message?: string } | null;
+      setServerError(body?.message || "Account creation failed. Please try again.");
+      return;
+    }
     router.push("/dashboard");
+    router.refresh();
   };
 
   return (
@@ -109,6 +121,7 @@ export default function SignupPage() {
             <p className="mt-3 text-sm leading-6 text-[#78716C]">Enter your details to start the ReplyMate demo.</p>
 
             <form onSubmit={handleSubmit(createAccount)} className="mt-7 grid gap-x-4 gap-y-5 sm:grid-cols-2" noValidate>
+              {serverError ? <p role="alert" className="rounded-xl border border-[#FDBA74] bg-white px-4 py-3 text-sm font-semibold text-[#C2410C] sm:col-span-2">{serverError}</p> : null}
               <div>
                 <Label htmlFor="ownerName">Owner name</Label>
                 <div className="relative">

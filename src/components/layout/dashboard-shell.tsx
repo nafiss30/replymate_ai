@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState } from "react";
 import {
   BarChart3, Bell, Boxes, ChevronDown, CircleHelp, CloudSun, FileText, Inbox, LogOut,
@@ -31,6 +31,13 @@ const notifications = [
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const logout = async () => {
+    await fetch("/api/auth/logout", { method: "POST" });
+    onNavigate?.();
+    router.push("/login");
+    router.refresh();
+  };
   return (
     <div className="flex h-full flex-col bg-[#171717] text-white">
       <div className="flex h-20 items-center gap-3 border-b border-white/10 px-5">
@@ -57,7 +64,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </nav>
       <div className="border-t border-white/10 p-4">
         <div className="mb-3 flex items-center gap-2 rounded-xl bg-[#292524] px-3 py-2.5 text-xs text-[#D6D3D1]"><CircleHelp size={16} className="text-[#FDBA74]" /><span>Demo mode · Mock data</span></div>
-        <Link href="/login" onClick={onNavigate} className="focus-ring mb-3 flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-sm font-semibold text-[#D6D3D1] transition hover:bg-white/[0.07] hover:text-white"><LogOut size={16} className="text-[#FDBA74]" />Log out</Link>
+        <button type="button" onClick={logout} className="focus-ring mb-3 flex w-full items-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-sm font-semibold text-[#D6D3D1] transition hover:bg-white/[0.07] hover:text-white"><LogOut size={16} className="text-[#FDBA74]" />Log out</button>
         <p className="text-[10px] uppercase tracking-wider text-[#78716C]">ReplyMate AI · v0.1</p>
       </div>
     </div>

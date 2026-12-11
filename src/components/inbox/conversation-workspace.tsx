@@ -9,17 +9,45 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/field";
 import { cn } from "@/lib/utils";
+import { api, ApiError } from "@/lib/api/client";
 
 export function ConversationWorkspace({ conversation }: { conversation: Conversation }) {
   const [draft, setDraft] = useState(conversation.aiDraft);
   const [status, setStatus] = useState<ConversationStatus>(conversation.status);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState("");
+  const [manualReply, setManualReply] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const act = (message: string, nextStatus?: ConversationStatus) => {
-    if (nextStatus) setStatus(nextStatus);
-    setNotice(message);
-    window.setTimeout(() => setNotice(""), 2600);
+  const update = async (message: string, nextStatus: ConversationStatus, changes: Partial<Conversation> = {}) => {
+    setBusy(true);
+    try {
+      const saved = await api.conversations.update(conversation.id, { ...changes, status: nextStatus });
+      setStatus(saved.status);
+      setNotice(message);
+    } catch (reason) {
+      setNotice(reason instanceof ApiError ? reason.message : "Conversation could not be updated.");
+    } finally {
+      setBusy(false);
+      window.setTimeout(() => setNotice(""), 2600);
+    }
+  };
+
+  const send = async (body: string) => {
+    if (!body.trim()) return;
+    setBusy(true);
+    try {
+      const saved = await api.conversations.send(conversation.id, body.trim());
+      setStatus(saved.status);
+      setDraft(body.trim());
+      setManualReply("");
+      setNotice(conversation.channel === "Messenger" ? "Reply sent through Meta Messenger." : "Reply saved to the simulator conversation.");
+    } catch (reason) {
+      setNotice(reason instanceof ApiError ? reason.message : "Reply could not be sent.");
+    } finally {
+      setBusy(false);
+      window.setTimeout(() => setNotice(""), 2600);
+    }
   };
 
   return (
@@ -37,13 +65,13 @@ export function ConversationWorkspace({ conversation }: { conversation: Conversa
               <div key={message.id} className={cn("flex", message.sender === "customer" ? "justify-start" : "justify-end")}><div className={cn("max-w-[85%] rounded-2xl px-4 py-3 text-sm leading-6 sm:max-w-[70%]", message.sender === "customer" ? "rounded-tl-sm border border-[#FED7AA] bg-white" : "rounded-tr-sm bg-[#171717] text-white")}><p>{message.body}</p><p className={cn("mt-1 text-[10px]", message.sender === "customer" ? "text-[#A8A29E]" : "text-[#D6D3D1]")}>{message.time}</p></div></div>
             ))}
           </div>
-          <div className="border-t border-[#FFEDD5] bg-white p-4 sm:p-5"><div className="flex gap-2"><input aria-label="Manual reply" placeholder="Write a manual reply…" className="focus-ring h-11 flex-1 rounded-xl border border-[#FED7AA] px-4 text-sm" /><Button aria-label="Send manual reply" onClick={() => act("Manual reply queued in demo mode", "Approved")}><Send size={16} /><span className="hidden sm:inline">Send</span></Button></div></div>
+          <div className="border-t border-[#FFEDD5] bg-white p-4 sm:p-5"><div className="flex gap-2"><input aria-label="Manual reply" value={manualReply} onChange={event => setManualReply(event.target.value)} placeholder="Write a manual reply…" className="focus-ring h-11 flex-1 rounded-xl border border-[#FED7AA] px-4 text-sm" /><Button aria-label="Send manual reply" disabled={busy || !manualReply.trim()} onClick={() => send(manualReply)}><Send size={16} /><span className="hidden sm:inline">Send</span></Button></div></div>
         </Card>
 
         <div className="space-y-5">
           <Card className="overflow-hidden"><div className="flex items-center gap-2 border-b border-[#FFEDD5] bg-[#171717] px-5 py-4 text-white"><Sparkles size={18} className="text-[#FDBA74]" /><h2 className="font-black">AI analysis</h2></div><div className="space-y-4 p-5"><div className="grid grid-cols-2 gap-3"><div className="rounded-xl bg-[#FFF7ED] p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">Intent</p><p className="mt-1 text-sm font-black">{conversation.intent}</p></div><div className="rounded-xl bg-[#FFF7ED] p-3"><p className="text-[10px] font-bold uppercase tracking-wider text-[#78716C]">Sentiment</p><p className="mt-1 text-sm font-black">{conversation.sentiment}</p></div></div><div><div className="mb-2 flex justify-between text-xs"><span className="font-bold text-[#57534E]">Confidence</span><b>{conversation.confidence}%</b></div><div className="h-2 overflow-hidden rounded-full bg-[#FFEDD5]"><div className="h-full rounded-full bg-[#F97316]" style={{ width: `${conversation.confidence}%` }} /></div></div>{conversation.status === "Complaint" || conversation.sentiment === "Angry" ? <div className="flex gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] p-3 text-xs leading-5 text-[#9A3412]"><CircleAlert size={17} className="mt-0.5 shrink-0" /><p><b>Owner approval required.</b> Complaint or angry sentiment detected.</p></div> : null}{conversation.reviewReasons?.length ? <div className="rounded-xl border border-[#FED7AA] bg-white p-3 text-xs leading-5 text-[#57534E]"><p className="font-bold text-[#9A3412]">Held for approval because</p><ul className="mt-1 list-disc pl-4">{conversation.reviewReasons.map(reason => <li key={reason}>{reason}</li>)}</ul></div> : null}</div></Card>
 
-          <Card className="p-5"><div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><MessageSquareText size={17} className="text-[#EA580C]" /><h2 className="font-black">AI reply draft</h2></div><button className="text-xs font-bold text-[#C2410C]" onClick={() => setEditing(!editing)}><Edit3 size={14} className="mr-1 inline" />{editing ? "Done" : "Edit"}</button></div>{editing ? <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} /> : <p className="rounded-xl bg-[#FFF7ED] p-4 text-sm leading-6 text-[#44403C]">{draft}</p>}<p className="mt-3 text-[11px] leading-5 text-[#78716C]">Generated only from catalog and policy facts. Owner review is required before sending.</p><div className="mt-4 grid grid-cols-2 gap-2"><Button onClick={() => act("Reply approved in demo mode", "Approved")}><Check size={16} />Approve</Button><Button variant="secondary" onClick={() => act("Draft rejected", "Needs Human Reply")}><ThumbsDown size={16} />Reject</Button><Button variant="secondary" className="col-span-2" onClick={() => act("Conversation marked resolved", "Resolved")}><UserRoundCheck size={16} />Mark resolved</Button><Button variant="danger" className="col-span-2" onClick={() => act("Complaint marked high priority", "Complaint")}><Flag size={16} />Mark high priority</Button></div></Card>
+          <Card className="p-5"><div className="mb-3 flex items-center justify-between"><div className="flex items-center gap-2"><MessageSquareText size={17} className="text-[#EA580C]" /><h2 className="font-black">AI reply draft</h2></div><button className="text-xs font-bold text-[#C2410C]" onClick={() => setEditing(!editing)}><Edit3 size={14} className="mr-1 inline" />{editing ? "Done" : "Edit"}</button></div>{editing ? <Textarea value={draft} onChange={(event) => setDraft(event.target.value)} /> : <p className="rounded-xl bg-[#FFF7ED] p-4 text-sm leading-6 text-[#44403C]">{draft}</p>}<p className="mt-3 text-[11px] leading-5 text-[#78716C]">Generated only from catalog and policy facts. Owner review is required before sending.</p><div className="mt-4 grid grid-cols-2 gap-2"><Button disabled={busy || !draft.trim()} onClick={() => send(draft)}><Check size={16} />Approve &amp; send</Button><Button disabled={busy} variant="secondary" onClick={() => update("Draft rejected", "Needs Human Reply")}><ThumbsDown size={16} />Reject</Button><Button disabled={busy} variant="secondary" className="col-span-2" onClick={() => update("Conversation marked resolved", "Resolved")}><UserRoundCheck size={16} />Mark resolved</Button><Button disabled={busy} variant="danger" className="col-span-2" onClick={() => update("Complaint marked high priority", "Complaint", { priority: "high" })}><Flag size={16} />Mark high priority</Button></div></Card>
         </div>
       </div>
     </div>

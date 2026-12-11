@@ -1,12 +1,15 @@
-// Seeds MongoDB with the demo catalog (products and policies) from src/data/mock-data.ts.
+// Seeds MongoDB with the complete demo workspace from src/data/mock-data.ts.
 // Usage: npm run db:seed            -> only seeds empty collections
 //        npm run db:seed -- --reset -> deletes existing products and policies first
 import mongoose from "mongoose";
-import { policies, products } from "@/data/mock-data";
+import { conversations, orders, payments, policies, products } from "@/data/mock-data";
 import { deriveProductFields, policyInputSchema, productInputSchema } from "@/lib/catalog";
 import { connectToDatabase } from "@/lib/db/mongodb";
 import { PolicyModel } from "@/models/policy";
 import { ProductModel } from "@/models/product";
+import { ConversationModel } from "@/models/conversation";
+import { OrderModel } from "@/models/order";
+import { PaymentModel } from "@/models/payment";
 
 type SeedableModel = {
   deleteMany(filter: object): PromiseLike<unknown>;
@@ -28,6 +31,9 @@ async function main() {
   // Parsing validates the seed data and strips mock ids/derived fields; MongoDB assigns _id and timestamps.
   await seedCollection("products", ProductModel, products.map(product => deriveProductFields(productInputSchema.parse(product))), reset);
   await seedCollection("policies", PolicyModel, policies.map(policy => policyInputSchema.parse(policy)), reset);
+  await seedCollection("conversations", ConversationModel, conversations.map(conversation => ({ ...conversation, id: undefined, updatedAt: undefined, conversationId: conversation.id })), reset);
+  await seedCollection("orders", OrderModel, orders.map(order => ({ ...order, id: undefined, createdAt: undefined, orderId: order.id })), reset);
+  await seedCollection("payments", PaymentModel, payments.map(payment => ({ ...payment, id: undefined, submittedAt: undefined, paymentId: payment.id })), reset);
 }
 
 main()

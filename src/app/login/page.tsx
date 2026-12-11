@@ -63,6 +63,7 @@ function PortalBrand() {
 export default function LoginPage() {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   const {
     register,
@@ -76,9 +77,20 @@ export default function LoginPage() {
     },
   });
 
-  const signIn = async () => {
-    await new Promise((resolve) => window.setTimeout(resolve, 500));
+  const signIn = async (values: LoginValues) => {
+    setServerError("");
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(values),
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null) as { message?: string } | null;
+      setServerError(body?.message || "Sign in failed. Please try again.");
+      return;
+    }
     router.push("/dashboard");
+    router.refresh();
   };
 
   return (
@@ -149,6 +161,7 @@ export default function LoginPage() {
           </p>
 
           <form onSubmit={handleSubmit(signIn)} className="mt-8 space-y-5" noValidate>
+            {serverError ? <p role="alert" className="rounded-xl border border-[#FDBA74] bg-white px-4 py-3 text-sm font-semibold text-[#C2410C]">{serverError}</p> : null}
             <div>
               <Label htmlFor="email">Email address</Label>
               <div className="relative">

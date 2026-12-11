@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { api, demoMode } from "@/lib/api/client";
+import { demoMode } from "@/lib/data/demo-store";
+import { listPolicies, listProducts } from "@/lib/data/catalog-repository";
+import { listOrders } from "@/lib/data/operations-repository";
 import { lookupFacts, type FactLookup, type ShopData } from "./facts";
 import { generateJson, LlmError, llmConfigured } from "./llm";
 import { classifyWithRules, replyWithRules } from "./rules";
@@ -72,7 +74,7 @@ Rules:
 
 /** Loads products, policies, and orders through the shared API client (mock data in demo mode). */
 async function loadShopData(): Promise<ShopData> {
-  const [products, policies, orders] = await Promise.allSettled([api.products.list(), api.policies.list(), api.orders.list()]);
+  const [products, policies, orders] = await Promise.allSettled([listProducts(), listPolicies(), listOrders()]);
   const value = <T,>(result: PromiseSettledResult<T>) => {
     if (result.status === "fulfilled") return result.value;
     console.error("[support] shop data lookup failed", result.reason);
@@ -145,7 +147,7 @@ export async function handleCustomerMessage({ message, history = [] }: SupportRe
   }
   analysis.alsoAsks = analysis.alsoAsks.filter(intent => intent !== analysis.intent);
   // Outside demo mode, keyword rules are never trusted to answer customers on their own.
-  if (engine === "rules" && !demoMode && !reasons.length) reasons.push("GEMINI_API_KEY is not configured; keyword fallback drafts need review");
+  if (engine === "rules" && !demoMode() && !reasons.length) reasons.push("GEMINI_API_KEY is not configured; keyword fallback drafts need review");
 
   const lookup = lookupFacts(analysis, data, customerTexts);
   reasons.push(...reviewReasons(analysis, lookup));

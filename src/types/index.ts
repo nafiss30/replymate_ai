@@ -133,3 +133,66 @@ export interface WeatherRecommendation {
   tags: string[];
   productIds: string[];
 }
+
+export interface AnalyticsOverview {
+  generatedAt: string;
+  totals: {
+    conversations: number;
+    messages: number;
+    aiReplies: number;
+    pendingApprovals: number;
+    complaints: number;
+    orders: number;
+    deliveredOrders: number;
+    revenue: number;
+    automationRate: number;
+    averageConfidence: number;
+  };
+  orderSummary: Array<{ name: OrderStatus; value: number }>;
+  intentSummary: Array<{ intent: Intent; count: number }>;
+  sentimentSummary: Array<{ sentiment: Sentiment; count: number }>;
+}
+
+export interface IntegrationCheck {
+  key: "database" | "gemini" | "messenger" | "weather" | "sslcommerz" | "auth";
+  label: string;
+  configured: boolean;
+  detail: string;
+}
+
+export interface IntegrationStatus {
+  ready: boolean;
+  demoMode: boolean;
+  checkedAt: string;
+  checks: IntegrationCheck[];
+}
+
+export interface CheckoutItem {
+  productId?: string;
+  product: string;
+  size: string;
+  colour: string;
+  quantity: number;
+  price: number;
+}
+
+export interface CheckoutSession {
+  checkoutId: string;
+  customer: string;
+  phone: string;
+  email?: string;
+  address: string;
+  zone: Order["zone"];
+  paymentMethod: Order["paymentMethod"];
+  items: CheckoutItem[];
+  deliveryCharge: number;
+  subtotal: number;
+  total: number;
+  expiresAt: string;
+}
+
+export interface CheckoutLinkResult {
+  token: string;
+  url: string;
+  expiresAt: string;
+}
