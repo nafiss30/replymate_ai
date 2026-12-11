@@ -1,8 +1,8 @@
 import { hashPassword } from "@/lib/auth";
 
-const password = process.argv[2];
+const password = process.env.REPLYMATE_PASSWORD_TO_HASH ?? process.argv[2];
 if (!password || password.length < 8) {
-  console.error("Usage: npm run auth:hash-password -- <password-with-at-least-8-characters>");
+  console.error("Provide REPLYMATE_PASSWORD_TO_HASH or a password with at least 8 characters.");
   process.exitCode = 1;
 } else {
   hashPassword(password)
