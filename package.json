@@ -11,7 +11,8 @@
     "test": "tsx --test tests/core.test.ts",
     "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
     "auth:hash-password": "tsx scripts/hash-password.ts",
-    "auth:reset-local-password": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/reset-local-owner-password.ps1"
+    "auth:reset-local-password": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/reset-local-owner-password.ps1",
+    "ai:live-check": "tsx --env-file-if-exists=.env.local scripts/check-gemini.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "latest",

@@ -48,6 +48,16 @@ Put the output in `OWNER_PASSWORD_HASH`; put the owner email in `OWNER_EMAIL`. D
 
 Credential-free local mode works with `NEXT_PUBLIC_DEMO_MODE=true`. Gemini falls back to tested rules, Messenger remains unconfigured, Open-Meteo works without a key, and COD/manual payment flows work locally.
 
+### Gemini live check
+
+1. Open the project's `.env.local` in VS Code. Keep this file private; it is ignored by Git.
+2. Find `GEMINI_API_KEY=` and paste your own key after `=`. Do not add spaces or quotes. Never paste the key into chat or a terminal command.
+3. Set `GEMINI_MODEL=gemini-3.5-flash-lite` for the stable Flash-Lite model. The model name is not a secret. `gemini-3.8-flash` also exists but may require a paid tier. `GEMINI_MODEL` overrides the default in `src/lib/support/llm.ts`.
+4. Save `.env.local`, then run `npm.cmd run ai:live-check` in a new project terminal. The script sends one Bangla, one English, and one Roman Bangla sample through the same support pipeline as the API. It prints each engine, decision, and reply; it never prints the key. Each live result should say `Engine: llm`.
+5. To test without a key, temporarily leave `GEMINI_API_KEY=` blank and rerun the command. All three results should say `Engine: rules` and explain the fallback. Put the key back only in `.env.local`.
+
+If a configured key cannot reach Gemini or the model rejects a request, the script shows the rules fallback and exits nonzero. The customer-facing pipeline holds provider failures for owner review. Payment and complaint messages always require owner review.
+
 ## 4. Important APIs
 
 Owner APIs require the signed HttpOnly login cookie. Public exceptions are health, auth, signed checkout, Meta webhook, and SSLCommerz callbacks.

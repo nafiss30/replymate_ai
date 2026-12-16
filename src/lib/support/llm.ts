@@ -3,7 +3,7 @@ import type { z } from "zod";
 // Server-only: reads GEMINI_API_KEY. Never import this from a client component.
 
 const GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
-const DEFAULT_MODEL = "gemini-3.8-flash";
+export const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const TIMEOUT_MS = 20_000;
 /** Busy (503), rate-limited (429), and transient server errors get one retry after a short pause. */
 const RETRYABLE_STATUS = new Set([429, 500, 503]);
@@ -45,7 +45,7 @@ export async function generateJson<T>({ instructions, input, schema, parser }: {
 }): Promise<T> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new LlmError("GEMINI_API_KEY is not configured");
-  const model = process.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const model = process.env.GEMINI_MODEL || DEFAULT_GEMINI_MODEL;
 
   const request = () => fetch(`${GEMINI_BASE_URL}/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
@@ -79,7 +79,7 @@ export async function generateJson<T>({ instructions, input, schema, parser }: {
   const body = (await response.json().catch(() => null)) as GenerateContentResponse | null;
   if (response.status === 429) throw new LlmError("Gemini rate limit reached (free tier)");
   if (response.status === 503) throw new LlmError("Gemini is overloaded right now");
-  if (!response.ok) throw new LlmError(`AI request failed (${response.status}): ${body?.error?.message ?? "unknown error"}`);
+  if (!response.ok) throw new LlmError(`AI request failed (${response.status})`);
   if (body?.promptFeedback?.blockReason) throw new LlmError(`AI blocked the message (${body.promptFeedback.blockReason})`);
 
   const candidate = body?.candidates?.[0];

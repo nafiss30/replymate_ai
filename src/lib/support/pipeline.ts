@@ -162,6 +162,7 @@ export async function handleCustomerMessage({ message, history = [] }: SupportRe
       if (!(error instanceof LlmError)) throw error;
       console.error("[support] reply drafting failed", error.message);
       reasons.push(`AI unavailable (${error.message}); used template draft`);
+      engine = "rules";
       reply = replyWithRules(analysis, lookup, data.products ?? [], message);
     }
   } else {

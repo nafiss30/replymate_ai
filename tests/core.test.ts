@@ -5,6 +5,7 @@ import { createCheckoutToken, verifyCheckoutToken } from "../src/lib/checkout";
 import { calculateOrder } from "../src/lib/operations";
 import { verifyMessengerSignature } from "../src/lib/integrations/messenger";
 import { detectLanguage } from "../src/lib/support/rules";
+import { handleCustomerMessage } from "../src/lib/support/pipeline";
 
 process.env.NEXT_PUBLIC_DEMO_MODE = "true";
 
@@ -34,4 +35,63 @@ test("Meta webhook signature uses the configured app secret", () => {
   const signature = `sha256=${createHmac("sha256", process.env.META_APP_SECRET).update(body).digest("hex")}`;
   assert.equal(verifyMessengerSignature(body, signature), true);
   assert.equal(verifyMessengerSignature(`${body}x`, signature), false);
+});
+
+test("missing Gemini key uses rules and still holds payment and complaint messages", async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  try {
+    for (const message of ["I paid with bKash, did you receive it?", "I have a complaint about bad service"]) {
+      const result = await handleCustomerMessage({ message });
+      assert.equal(result.engine, "rules");
+      assert.equal(result.decision, "needs_approval");
+    }
+  } finally {
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+  }
+});
+
+test("Gemini request failure falls back to rules without crashing", async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  const previousFetch = globalThis.fetch;
+  process.env.GEMINI_API_KEY = "test-key-not-real";
+  globalThis.fetch = async () => { throw new Error("simulated provider outage"); };
+  try {
+    const result = await handleCustomerMessage({ message: "What is the price of the hoodie?" });
+    assert.equal(result.engine, "rules");
+    assert.equal(result.decision, "needs_approval");
+    assert.ok(result.reasons.some(reason => reason.includes("AI unavailable")));
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+  }
+});
+
+test("Gemini draft failure labels the rules template correctly", async () => {
+  const previousKey = process.env.GEMINI_API_KEY;
+  const previousFetch = globalThis.fetch;
+  let calls = 0;
+  process.env.GEMINI_API_KEY = "test-key-not-real";
+  globalThis.fetch = async () => {
+    calls++;
+    if (calls > 1) throw new Error("simulated draft outage");
+    return Response.json({
+      candidates: [{ finishReason: "STOP", content: { parts: [{ text: JSON.stringify({
+        intent: "price", product: "Midnight Oversized Hoodie", size: null, colour: null,
+        language: "en", confidence: 0.95, alsoAsks: [],
+      }) }] } }],
+    });
+  };
+  try {
+    const result = await handleCustomerMessage({ message: "What is the price of the Midnight Oversized Hoodie?" });
+    assert.equal(result.engine, "rules");
+    assert.equal(result.decision, "needs_approval");
+    assert.ok(result.reasons.some(reason => reason.includes("used template draft")));
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = previousKey;
+  }
 });
