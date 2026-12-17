@@ -1,6 +1,6 @@
 import { isValidObjectId } from "mongoose";
 import { ZodError } from "zod";
-import { connectToDatabase, DatabaseConfigError } from "@/lib/db/mongodb";
+import { connectToDatabase, DatabaseConfigError, DatabaseConnectionError } from "@/lib/db/mongodb";
 
 // Server-only helpers for Route Handlers. Error bodies use `{ message }`, which ApiError in client.ts reads.
 
@@ -29,8 +29,10 @@ export async function withErrorHandling(handler: () => Promise<Response>): Promi
   } catch (error) {
     if (error instanceof HttpError) return Response.json({ message: error.message, details: error.details }, { status: error.status });
     if (error instanceof ZodError) return Response.json({ message: error.issues[0]?.message ?? "Invalid request", details: error.issues }, { status: 400 });
-    if (error instanceof DatabaseConfigError) return Response.json({ message: error.message }, { status: 503 });
-    console.error("[api] unexpected error", error);
+    if (error instanceof DatabaseConfigError) return Response.json({ message: error.message, code: error.kind }, { status: 503 });
+    if (error instanceof DatabaseConnectionError) return Response.json({ message: error.message, code: "connection_failure" }, { status: 503 });
+    const errorType = error instanceof Error && /^[A-Za-z][A-Za-z0-9]*$/.test(error.name) ? error.name : "UnknownError";
+    console.error("[api] unexpected error", { errorType });
     return Response.json({ message: "Something went wrong. Please try again." }, { status: 500 });
   }
 }

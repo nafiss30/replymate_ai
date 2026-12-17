@@ -6,6 +6,7 @@ import { calculateOrder } from "../src/lib/operations";
 import { verifyMessengerSignature } from "../src/lib/integrations/messenger";
 import { detectLanguage } from "../src/lib/support/rules";
 import { handleCustomerMessage } from "../src/lib/support/pipeline";
+import { DatabaseConfigError, validateMongoUri } from "../src/lib/db/mongodb";
 
 process.env.NEXT_PUBLIC_DEMO_MODE = "true";
 
@@ -35,6 +36,13 @@ test("Meta webhook signature uses the configured app secret", () => {
   const signature = `sha256=${createHmac("sha256", process.env.META_APP_SECRET).update(body).digest("hex")}`;
   assert.equal(verifyMessengerSignature(body, signature), true);
   assert.equal(verifyMessengerSignature(`${body}x`, signature), false);
+});
+
+test("MongoDB URI validation distinguishes missing and malformed configuration", () => {
+  assert.equal(validateMongoUri("mongodb+srv://user:password@cluster.example.mongodb.net/replymate").startsWith("mongodb+srv://"), true);
+  assert.throws(() => validateMongoUri(undefined), error => error instanceof DatabaseConfigError && error.kind === "missing_uri");
+  assert.throws(() => validateMongoUri("https://example.com/database"), error => error instanceof DatabaseConfigError && error.kind === "malformed_uri");
+  assert.throws(() => validateMongoUri(" mongodb+srv://cluster.example/replymate"), error => error instanceof DatabaseConfigError && error.kind === "malformed_uri");
 });
 
 test("missing Gemini key uses rules and still holds payment and complaint messages", async () => {

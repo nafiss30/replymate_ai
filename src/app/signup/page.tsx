@@ -66,18 +66,22 @@ export default function SignupPage() {
 
   const createAccount = async (values: SignupValues) => {
     setServerError("");
-    const response = await fetch("/api/auth/signup", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ownerName: values.ownerName, shopName: values.shopName, email: values.email, phone: values.phone, password: values.password }),
-    });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null) as { message?: string } | null;
-      setServerError(body?.message || "Account creation failed. Please try again.");
-      return;
+    try {
+      const response = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ownerName: values.ownerName, shopName: values.shopName, email: values.email, phone: values.phone, password: values.password }),
+      });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null) as { message?: string } | null;
+        setServerError(body?.message || "Account creation failed. Please try again.");
+        return;
+      }
+      router.push("/dashboard");
+      router.refresh();
+    } catch {
+      setServerError("Could not reach the server. Check your connection and try again.");
     }
-    router.push("/dashboard");
-    router.refresh();
   };
 
   return (
