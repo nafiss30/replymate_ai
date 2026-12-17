@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "latest",
+    "@supabase/supabase-js": "^2.120.1",
     "clsx": "latest",
     "lucide-react": "latest",
     "mongoose": "latest",
@@ -24,6 +25,7 @@
     "react-dom": "latest",
     "react-hook-form": "latest",
     "recharts": "latest",
+    "server-only": "^0.0.1",
     "tailwind-merge": "latest",
     "zod": "latest"
   },

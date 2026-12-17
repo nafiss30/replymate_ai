@@ -7,6 +7,7 @@ import { verifyMessengerSignature } from "../src/lib/integrations/messenger";
 import { detectLanguage } from "../src/lib/support/rules";
 import { handleCustomerMessage } from "../src/lib/support/pipeline";
 import { DatabaseConfigError, validateMongoUri } from "../src/lib/db/mongodb";
+import { SupabaseConfigError, validateDemoShopId, validateSupabaseUrl } from "../src/lib/supabase/validation";
 
 process.env.NEXT_PUBLIC_DEMO_MODE = "true";
 
@@ -43,6 +44,20 @@ test("MongoDB URI validation distinguishes missing and malformed configuration",
   assert.throws(() => validateMongoUri(undefined), error => error instanceof DatabaseConfigError && error.kind === "missing_uri");
   assert.throws(() => validateMongoUri("https://example.com/database"), error => error instanceof DatabaseConfigError && error.kind === "malformed_uri");
   assert.throws(() => validateMongoUri(" mongodb+srv://cluster.example/replymate"), error => error instanceof DatabaseConfigError && error.kind === "malformed_uri");
+});
+
+test("Supabase environment validation keeps demo access scoped to a UUID", () => {
+  assert.equal(validateSupabaseUrl("https://example.supabase.co"), "https://example.supabase.co");
+  assert.equal(validateDemoShopId("00000000-0000-4000-8000-000000000001"), "00000000-0000-4000-8000-000000000001");
+  assert.throws(() => validateSupabaseUrl("postgres://example"), error => error instanceof SupabaseConfigError && error.kind === "malformed_url");
+  assert.throws(() => validateDemoShopId("not-a-uuid"), error => error instanceof SupabaseConfigError && error.kind === "invalid_demo_shop_id");
+});
+
+test("Supabase admin client is marked server-only and never uses a public service key name", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const source = await readFile(new URL("../src/lib/supabase/admin.ts", import.meta.url), "utf8");
+  assert.match(source, /import ["']server-only["']/);
+  assert.doesNotMatch(source, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
 });
 
 test("missing Gemini key uses rules and still holds payment and complaint messages", async () => {
