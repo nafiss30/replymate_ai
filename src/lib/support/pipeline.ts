@@ -80,14 +80,15 @@ async function loadShopData(): Promise<ShopData> {
   return { products: value(products), policies: value(policies), orders: value(orders) };
 }
 
-function classifyWithLlm(message: string, history: string[], data: ShopData): Promise<MessageAnalysis> {
+function classifyWithLlm(message: string, history: string[], data: ShopData, image?: { mimeType: string; data: string }): Promise<MessageAnalysis> {
   const catalog = data.products?.map(product => `- ${product.name} (${product.category}; colours: ${product.colours.join(", ")}; sizes: ${product.sizes.join(", ")})`).join("\n") || "(catalog unavailable)";
   return generateJson({
     name: "message_analysis",
     instructions: CLASSIFY_INSTRUCTIONS,
     schema: analysisJsonSchema,
     parser: messageAnalysisSchema,
-    input: `Catalog products:\n${catalog}\n\nRecent conversation (oldest first):\n${history.join("\n") || "(none)"}\n\nCustomer message:\n<<<\n${message}\n>>>`,
+    input: `Catalog products:\n${catalog}\n\nRecent conversation (oldest first):\n${history.join("\n") || "(none)"}\n\nCustomer message:\n<<<\n${message}\n>>>\n\n${image ? "A customer product image is attached. Inspect it and match it to a catalog product only when the visual evidence is strong; otherwise use null and low confidence." : "No image is attached."}`,
+    image,
   });
 }
 
@@ -124,7 +125,7 @@ function reviewReasons(analysis: MessageAnalysis, lookup: FactLookup): string[] 
   return reasons;
 }
 
-export async function handleCustomerMessage({ message, history = [] }: SupportRequest): Promise<SupportReplyResult> {
+export async function handleCustomerMessage({ message, history = [], image }: SupportRequest): Promise<SupportReplyResult> {
   const historyLines = history.map(turn => `${turn.sender === "customer" ? "Customer" : "Shop"}: ${turn.body}`);
   const customerTexts = [...history.filter(turn => turn.sender === "customer").map(turn => turn.body), message];
   const data = await loadShopData();
@@ -133,7 +134,7 @@ export async function handleCustomerMessage({ message, history = [] }: SupportRe
 
   let analysis: MessageAnalysis;
   try {
-    analysis = engine === "llm" ? await classifyWithLlm(message, historyLines, data) : classifyWithRules(message, customerTexts.slice(0, -1), data.products ?? []);
+    analysis = engine === "llm" ? await classifyWithLlm(message, historyLines, data, image) : classifyWithRules(message, customerTexts.slice(0, -1), data.products ?? []);
   } catch (error) {
     if (!(error instanceof LlmError)) throw error;
     console.error("[support] classification failed", error.message);
@@ -145,6 +146,7 @@ export async function handleCustomerMessage({ message, history = [] }: SupportRe
   analysis.alsoAsks = analysis.alsoAsks.filter(intent => intent !== analysis.intent);
   // Outside demo mode, keyword rules are never trusted to answer customers on their own.
   if (engine === "rules" && !demoMode && !reasons.length) reasons.push("GEMINI_API_KEY is not configured; keyword fallback drafts need review");
+  if (image && engine === "rules") reasons.push("Product image needs Gemini vision or owner review");
 
   const lookup = lookupFacts(analysis, data, customerTexts);
   reasons.push(...reviewReasons(analysis, lookup));

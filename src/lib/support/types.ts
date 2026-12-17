@@ -28,6 +28,8 @@ export const ALWAYS_REVIEW_INTENTS: readonly SupportIntent[] = ["payment", "comp
 export const MIN_AUTO_REPLY_CONFIDENCE = 0.75;
 
 export const MAX_MESSAGE_LENGTH = 1000;
+export const MAX_IMAGE_DATA_LENGTH = 3_000_000;
+export const supportedImageTypes = ["image/jpeg", "image/png", "image/webp"] as const;
 
 /** The classifier's structured output: the spec's six fields plus `alsoAsks` for multi-question messages. */
 export const messageAnalysisSchema = z.object({
@@ -70,6 +72,11 @@ export const historyMessageSchema = z.object({
 
 export const supportRequestSchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(MAX_MESSAGE_LENGTH, `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer`),
+  image: z.object({
+    name: z.string().trim().min(1).max(200),
+    mimeType: z.enum(supportedImageTypes),
+    data: z.string().min(1).max(MAX_IMAGE_DATA_LENGTH),
+  }).optional(),
   /** Recent turns for context (oldest first). Used only to resolve references like "this one" or "XL আছে?". */
   history: z.array(historyMessageSchema).max(6).default([]),
 });
