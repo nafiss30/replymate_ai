@@ -36,12 +36,13 @@ interface GenerateContentResponse {
  * Calls Gemini generateContent with a JSON-schema response and validates the result with zod.
  * `schema` is the JSON Schema sent to the model; `parser` re-checks the output on our side.
  */
-export async function generateJson<T>({ instructions, input, schema, parser }: {
+export async function generateJson<T>({ instructions, input, schema, parser, image }: {
   name: string;
   instructions: string;
   input: string;
   schema: JsonSchema;
   parser: z.ZodType<T>;
+  image?: { mimeType: string; data: string };
 }): Promise<T> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new LlmError("GEMINI_API_KEY is not configured");
@@ -53,7 +54,13 @@ export async function generateJson<T>({ instructions, input, schema, parser }: {
     headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: instructions }] },
-      contents: [{ role: "user", parts: [{ text: input }] }],
+      contents: [{
+        role: "user",
+        parts: [
+          { text: input },
+          ...(image ? [{ inlineData: { mimeType: image.mimeType, data: image.data } }] : []),
+        ],
+      }],
       generationConfig: {
         responseMimeType: "application/json",
         responseJsonSchema: schema,
