@@ -23,6 +23,42 @@ All business tables have UUID keys, timestamps, foreign keys, indexes, constrain
 
 5. Open **Project Settings → API Keys** and copy the **Project URL**, **publishable key**, and **secret key**. Never paste the secret key into chat, source code, a browser field, or a `NEXT_PUBLIC_` variable.
 
+## Recovery after a partial migration
+
+Do not run the seed until the migration completes successfully. First run this read-only query in Supabase SQL Editor to see whether any ReplyMate tables already exist:
+
+```sql
+select table_schema, table_name
+from information_schema.tables
+where table_schema = 'public'
+  and table_name in (
+    'shops', 'shop_policies', 'products', 'product_variants',
+    'conversations', 'messages', 'ai_approvals', 'orders', 'order_items'
+  )
+order by table_name;
+```
+
+Because this is a new empty database, if the query shows partial ReplyMate tables, confirm that they contain no data and run this cleanup. It only names the Phase 1 tables and helper functions; it does not touch Supabase Auth users or unrelated tables:
+
+```sql
+drop table if exists
+  public.order_items,
+  public.orders,
+  public.ai_approvals,
+  public.messages,
+  public.conversations,
+  public.product_variants,
+  public.products,
+  public.shop_policies,
+  public.shops
+  cascade;
+
+drop function if exists public.owns_shop(uuid);
+drop function if exists public.set_updated_at();
+```
+
+Then run the complete `supabase/migrations/0001_replymate_core.sql` file again. The corrected migration has a unique `(id, shop_id)` constraint on every table used as the target of a composite foreign key, including `messages`. Run `supabase/seed.sql` only after the migration succeeds.
+
 ## Local variables
 
 In the project root `.env.local`, add these lines and fill in the values yourself:

@@ -86,6 +86,7 @@ create table public.messages (
   external_message_id text,
   created_at timestamptz not null default timezone('utc', now()),
   updated_at timestamptz not null default timezone('utc', now()),
+  unique (id, shop_id),
   unique (shop_id, external_message_id),
   foreign key (conversation_id, shop_id) references public.conversations(id, shop_id) on delete cascade
 );
