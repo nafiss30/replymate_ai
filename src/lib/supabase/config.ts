@@ -1,8 +1,8 @@
 import "server-only";
 import {
   validateDemoShopId,
-  validateServiceRoleKey,
-  validateSupabaseAnonKey,
+  validateSupabasePublishableKey,
+  validateSupabaseSecretKey,
   validateSupabaseUrl,
 } from "@/lib/supabase/validation";
 
@@ -12,12 +12,12 @@ export function supabaseUrl(): string {
   return validateSupabaseUrl(process.env.NEXT_PUBLIC_SUPABASE_URL);
 }
 
-export function supabaseAnonKey(): string {
-  return validateSupabaseAnonKey(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+export function supabasePublishableKey(): string {
+  return validateSupabasePublishableKey(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 }
 
-export function supabaseServiceRoleKey(): string {
-  return validateServiceRoleKey(process.env.SUPABASE_SERVICE_ROLE_KEY);
+export function supabaseSecretKey(): string {
+  return validateSupabaseSecretKey(process.env.SUPABASE_SECRET_KEY);
 }
 
 export function demoShopId(): string {

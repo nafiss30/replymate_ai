@@ -1,11 +1,11 @@
 import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
-import { supabaseAnonKey, supabaseUrl } from "@/lib/supabase/config";
+import { supabasePublishableKey, supabaseUrl } from "@/lib/supabase/config";
 
-/** Server client for future Supabase Auth-backed requests. It never reads the service-role key. */
+/** Server client for future Supabase Auth-backed requests. It never reads the secret key. */
 export function createServerSupabaseClient() {
-  return createClient(supabaseUrl(), supabaseAnonKey(), {
+  return createClient(supabaseUrl(), supabasePublishableKey(), {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
 }

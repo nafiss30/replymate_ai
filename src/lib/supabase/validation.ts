@@ -1,8 +1,8 @@
 export type SupabaseConfigKind =
   | "missing_url"
   | "malformed_url"
-  | "missing_anon_key"
-  | "missing_service_role_key"
+  | "missing_publishable_key"
+  | "missing_secret_key"
   | "invalid_demo_shop_id";
 
 export class SupabaseConfigError extends Error {
@@ -28,16 +28,16 @@ export function validateSupabaseUrl(value: string | undefined): string {
   return value;
 }
 
-export function validateSupabaseAnonKey(value: string | undefined): string {
+export function validateSupabasePublishableKey(value: string | undefined): string {
   if (!value || value.trim() === "") {
-    throw new SupabaseConfigError("missing_anon_key", "Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_ANON_KEY to the deployment environment.");
+    throw new SupabaseConfigError("missing_publishable_key", "Supabase is not configured. Add NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to the deployment environment.");
   }
   return value;
 }
 
-export function validateServiceRoleKey(value: string | undefined): string {
+export function validateSupabaseSecretKey(value: string | undefined): string {
   if (!value || value.trim() === "") {
-    throw new SupabaseConfigError("missing_service_role_key", "Supabase server access is not configured. Add SUPABASE_SERVICE_ROLE_KEY to the server environment.");
+    throw new SupabaseConfigError("missing_secret_key", "Supabase server access is not configured. Add SUPABASE_SECRET_KEY to the server environment.");
   }
   return value;
 }

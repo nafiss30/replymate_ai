@@ -7,7 +7,7 @@ import { verifyMessengerSignature } from "../src/lib/integrations/messenger";
 import { detectLanguage } from "../src/lib/support/rules";
 import { handleCustomerMessage } from "../src/lib/support/pipeline";
 import { DatabaseConfigError, validateMongoUri } from "../src/lib/db/mongodb";
-import { SupabaseConfigError, validateDemoShopId, validateSupabaseUrl } from "../src/lib/supabase/validation";
+import { SupabaseConfigError, validateDemoShopId, validateSupabasePublishableKey, validateSupabaseSecretKey, validateSupabaseUrl } from "../src/lib/supabase/validation";
 
 process.env.NEXT_PUBLIC_DEMO_MODE = "true";
 
@@ -48,16 +48,20 @@ test("MongoDB URI validation distinguishes missing and malformed configuration",
 
 test("Supabase environment validation keeps demo access scoped to a UUID", () => {
   assert.equal(validateSupabaseUrl("https://example.supabase.co"), "https://example.supabase.co");
+  assert.equal(validateSupabasePublishableKey("test-publishable-key"), "test-publishable-key");
+  assert.equal(validateSupabaseSecretKey("test-secret-key"), "test-secret-key");
   assert.equal(validateDemoShopId("00000000-0000-4000-8000-000000000001"), "00000000-0000-4000-8000-000000000001");
   assert.throws(() => validateSupabaseUrl("postgres://example"), error => error instanceof SupabaseConfigError && error.kind === "malformed_url");
+  assert.throws(() => validateSupabasePublishableKey(undefined), error => error instanceof SupabaseConfigError && error.kind === "missing_publishable_key");
+  assert.throws(() => validateSupabaseSecretKey(undefined), error => error instanceof SupabaseConfigError && error.kind === "missing_secret_key");
   assert.throws(() => validateDemoShopId("not-a-uuid"), error => error instanceof SupabaseConfigError && error.kind === "invalid_demo_shop_id");
 });
 
-test("Supabase admin client is marked server-only and never uses a public service key name", async () => {
+test("Supabase admin client is marked server-only and never uses a public secret key name", async () => {
   const { readFile } = await import("node:fs/promises");
   const source = await readFile(new URL("../src/lib/supabase/admin.ts", import.meta.url), "utf8");
   assert.match(source, /import ["']server-only["']/);
-  assert.doesNotMatch(source, /NEXT_PUBLIC_SUPABASE_SERVICE_ROLE_KEY/);
+  assert.doesNotMatch(source, /NEXT_PUBLIC_SUPABASE_SECRET_KEY/);
 });
 
 test("missing Gemini key uses rules and still holds payment and complaint messages", async () => {
