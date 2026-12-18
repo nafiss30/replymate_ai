@@ -15,11 +15,42 @@ export type ConversationStatus = "Pending Review" | "Approved" | "Needs Human Re
 export type OrderStatus = "Pending" | "Confirmed" | "Packed" | "Shipped" | "Delivered" | "Cancelled" | "Return Requested";
 export type PaymentStatus = "Pending" | "Verified" | "Rejected" | "COD";
 
+export type AiEngine = "llm" | "rules";
+export type ApprovalDecision = "pending" | "approved" | "rejected";
+
+export interface FactReference {
+  id: string;
+  source: "product" | "policy" | "order" | "lookup";
+  text: string;
+}
+
+export interface AiApproval {
+  id: string;
+  conversationId: string;
+  messageId?: string | null;
+  draftText: string;
+  finalText?: string | null;
+  decision: ApprovalDecision;
+  engine: AiEngine;
+  confidence?: number | null;
+  intent?: string | null;
+  sentiment?: string | null;
+  reasons: string[];
+  factsUsed: FactReference[];
+  sentMessageId?: string | null;
+  reviewedAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Message {
   id: string;
   sender: "customer" | "shop" | "ai";
   body: string;
   time: string;
+  engine?: AiEngine;
+  confidence?: number;
+  createdAt?: string;
 }
 
 export interface Conversation {
@@ -37,6 +68,10 @@ export interface Conversation {
   priority?: "high" | "normal";
   /** Why the AI held this draft for owner approval (set by /api/support/reply escalations). */
   reviewReasons?: string[];
+  engine?: AiEngine;
+  factsUsed?: FactReference[];
+  latestApproval?: AiApproval | null;
+  approvals?: AiApproval[];
   messages: Message[];
 }
 

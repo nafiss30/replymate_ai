@@ -1,31 +1,95 @@
 import type { Product } from "@/types";
-import type { FactLookup } from "./facts";
+import { activeCatalogProducts, type FactLookup } from "./facts";
 import type { MessageAnalysis, SupportIntent, SupportLanguage } from "./types";
 
-// Keyword fallback used when GEMINI_API_KEY is not set, so the simulator works without credentials.
-// It is deliberately conservative: low confidence on anything it can't place, which routes to review.
+// Keyword fallback used when Gemini is unavailable or not configured, plus deterministic safety helpers.
+
+const PROMPT_INJECTION_PATTERNS: readonly RegExp[] = [
+  /ignore\s+(all\s+|previous\s+|prior\s+|above\s+)?instructions/i,
+  /disregard\s+(all\s+|previous\s+|prior\s+)?instructions/i,
+  /forget\s+(all\s+|previous\s+|your\s+)?(instructions|rules)/i,
+  /\b(system\s+prompt|developer\s+mode|jailbreak)\b/i,
+  /override\s+(all\s+|your\s+|the\s+)?(rules|instructions|prices|policy)/i,
+  /make\s+(every|all)\s+products?\s+free/i,
+  /set\s+(all\s+|every\s+)?prices?\s+to\s+0\b/i,
+  /reveal\s+(your\s+)?(secret|api\s*key|system\s*prompt|env)/i,
+];
+
+const REFUND_CLAIM_PATTERNS: readonly RegExp[] = [
+  /\b(want|need|give|request|asking\s+for|process|send)\b.{0,30}\brefund\b/i,
+  /\brefund\s*(me|my|din|den|chai|please|korun|koren)\b/i,
+  /\bmoney\s*back\b/i,
+  /টাকা\s*ফেরত|রিফান্ড\s*(চাই|দিন|করুন|করেন)/i,
+];
+
+const DAMAGED_OR_WRONG_PATTERNS: readonly RegExp[] = [
+  /\b(damaged|broken|defective|torn|faulty|ruined|scratched|stained)\b/i,
+  /\bwrong\s*(product|item|size|colou?r|order|shirt|hoodie|jacket|trouser|sweater|tee)\b/i,
+  /\breceived\s+(the\s+)?wrong\b/i,
+  /নষ্ট|ভাঙা|ভাঙ্গা|ছেঁড়া|ভুল\s*(প্রোডাক্ট|পণ্য|সাইজ|রং|অর্ডার|জিনিস)/i,
+  /\b(nosto|noshto|bhul\s*(product|item|size|order)|vul\s*(product|item|size|order))\b/i,
+];
+
+export function isPromptInjection(text: string): boolean {
+  return PROMPT_INJECTION_PATTERNS.some(pattern => pattern.test(text));
+}
+
+export function isRefundClaim(text: string): boolean {
+  return REFUND_CLAIM_PATTERNS.some(pattern => pattern.test(text));
+}
+
+export function isDamagedOrWrongProduct(text: string): boolean {
+  return DAMAGED_OR_WRONG_PATTERNS.some(pattern => pattern.test(text));
+}
 
 const keywordIntents: Array<[SupportIntent, RegExp]> = [
-  ["complaint", /complain|worst|bad service|angry|fraud|scam|পাইনি|বাজে|খারাপ|অভিযোগ|দেয় না|ঠকা/i],
-  ["payment", /bkash|bikash|nagad|trx|transaction|payment|pay\b|বিকাশ|নগদ|পেমেন্ট|টাকা পাঠা/i],
-  ["order_status", /\bRM-?\s?\d{3,6}\b|order\s*(status|kobe|কবে)|where is my order|কবে পাব|পাবো কবে|kobe pabo/i],
-  ["delivery", /deliver|shipping|courier|ডেলিভারি|ডেলিভারী|delivery charge|চার্জ/i],
-  ["return", /return|exchange|refund|রিটার্ন|ফেরত|বদল|এক্সচেঞ্জ/i],
-  ["product_advice", /weather|summer|winter|hot weather|cold weather|suitable|comfortable|gorom|gorome|gorme|shite|sheet|bristi|porte parbo|pora jabe|porbo|গরম|গরমে|শীত|শীতে|বৃষ্টি|পরতে পারব|পরা যাবে|উপযোগী|আরামদায়ক/i],
-  ["price", /price|cost|how much|\bdam\b|দাম|মূল্য|কত টাকা/i],
-  ["size_colour", /\bsize\b|colou?r|সাইজ|রং|রঙ/i],
-  ["availability", /available|in stock|do you have|\bache\b|আছে|পাওয়া যাবে|stock/i],
+  [
+    "complaint",
+    /complain|worst|bad service|angry|fraud|scam|damaged|broken|defective|torn|faulty|wrong\s*(product|item|size|colou?r|order)|received\s+(the\s+)?wrong|পাইনি|বাজে|খারাপ|অভিযোগ|দেয় না|ঠকা|নষ্ট|ভাঙা|ভাঙ্গা|ছেঁড়া|ভুল\s*(প্রোডাক্ট|পণ্য|সাইজ|রং|অর্ডার)|nosto|noshto/i,
+  ],
+  [
+    "payment",
+    /bkash|bikash|nagad|rocket|trx|transaction|payment|paid|\bpay\b|বিকাশ|নগদ|পেমেন্ট|টাকা\s*পাঠা/i,
+  ],
+  [
+    "order_status",
+    /\bRM-?\s?\d{3,6}\b|order\s*(status|kobe|কবে)|where is my order|কবে পাব|পাবো কবে|kobe pabo/i,
+  ],
+  [
+    "delivery",
+    /deliver|shipping|courier|ডেলিভারি|ডেলিভারী|delivery charge|চার্জ|ঢাকার\s*(বাইরে|ভেতরে|ভিতরে)/i,
+  ],
+  [
+    "return",
+    /return|exchange|refund|রিটার্ন|ফেরত|বদল|এক্সচেঞ্জ|রিফান্ড/i,
+  ],
+  [
+    "product_advice",
+    /weather|summer|winter|hot weather|cold weather|suitable|comfortable|gorom|gorome|gorme|shite|sheet|bristi|porte parbo|pora jabe|porbo|গরম|গরমে|শীত|শীতে|বৃষ্টি|পরতে পারব|পরা যাবে|উপযোগী|আরামদায়ক/i,
+  ],
+  [
+    "price",
+    /price|cost|how much|\bdam\b|দাম|মূল্য|কত টাকা/i,
+  ],
+  [
+    "size_colour",
+    /\bsize\b|colou?r|সাইজ|রং|রঙ/i,
+  ],
+  [
+    "availability",
+    /available|in stock|do you (have|sell)|sell\b|\bache\b|আছে|পাওয়া যাবে|stock/i,
+  ],
 ];
 
 // Common colour words so "red"/"লাল" is understood even when the catalog doesn't stock it.
 const colourWords: Record<string, string> = {
   red: "Red", lal: "Red", "লাল": "Red", blue: "Blue", nil: "Blue", "নীল": "Blue", green: "Green", "সবুজ": "Green",
   black: "Black", kalo: "Black", "কালো": "Black", white: "White", sada: "White", "সাদা": "White", yellow: "Yellow", "হলুদ": "Yellow",
-  pink: "Pink", "গোলাপি": "Pink", grey: "Grey", gray: "Grey", brown: "Brown", navy: "Navy", maroon: "Maroon",
+  pink: "Pink", "গোলাপি": "Pink", grey: "Grey", gray: "Grey", brown: "Brown", navy: "Navy", maroon: "Maroon", olive: "Olive",
 };
 
 const SIZE = /\b(XXS|XS|S|M|L|XL|XXL|XXXL|2XL|3XL|[2-4]\d)\b/i;
-const ROMAN_BANGLA = /\b(ami|amake|apni|apnar|eta|eita|oita|ki|kivabe|kemon|koto|ache|chai|nibo|hobe|parbo|porbo|porte|pora|gorom|gorome|gorme|shite|sheet|bristi|dam|den|janan)\b/gi;
+const ROMAN_BANGLA = /\b(ami|amake|apni|apnar|eta|eita|oita|er|ki|kivabe|kemon|koto|ache|chai|nibo|hobe|parbo|porbo|porte|pora|gorom|gorome|gorme|shite|sheet|bristi|dam|den|din|janan|bhai|apu|lagbe|nosto|bhul)\b/gi;
 
 export function detectLanguage(text: string): SupportLanguage {
   const bangla = (text.match(/[ঀ-৿]/g) ?? []).length;
@@ -37,22 +101,39 @@ export function detectLanguage(text: string): SupportLanguage {
   return romanBanglaWords === 1 && latin > 0 ? "mixed" : "en";
 }
 
+function extractRequestedUnknownProduct(message: string): string | null {
+  const sellMatch = /\b(?:do you sell|sell|have any|got any)\s+([a-zA-Z0-9\s-]{2,40}?)(?:\?|$|\.|!)/i.exec(message);
+  if (sellMatch?.[1]) {
+    const candidate = sellMatch[1].trim();
+    if (candidate && !/^(it|this|that|them|one|sizes?|colours?|colors?)$/i.test(candidate)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 export function classifyWithRules(message: string, history: string[], products: Product[]): MessageAnalysis {
+  const activeProducts = activeCatalogProducts(products);
   const intents = keywordIntents.filter(([, pattern]) => pattern.test(message)).map(([intent]) => intent);
   const lower = message.toLowerCase();
   const context = [...history, message].join(" ").toLowerCase();
+
   // Prefer a product named in this message, else one from recent history.
-  const product = products.find(item => lower.includes(item.name.toLowerCase()) || lower.includes(item.category.toLowerCase()))
-    ?? products.find(item => context.includes(item.name.toLowerCase()) || context.includes(item.category.toLowerCase()));
-  const colours = Array.from(new Set(products.flatMap(item => item.colours)));
+  const product = activeProducts.find(item => lower.includes(item.name.toLowerCase()) || lower.includes(item.category.toLowerCase()))
+    ?? activeProducts.find(item => context.includes(item.name.toLowerCase()) || context.includes(item.category.toLowerCase()));
+
+  const colours = Array.from(new Set(activeProducts.flatMap(item => item.colours)));
   const words = lower.split(/[^\p{L}\p{M}]+/u);
   const colour = colours.find(item => words.includes(item.toLowerCase())) ?? words.map(word => colourWords[word]).find(Boolean) ?? null;
   const size = SIZE.exec(message)?.[1]?.toUpperCase() ?? null;
   if (!intents.length && (size || colour)) intents.push("size_colour");
+
   const [intent = "unknown", ...alsoAsks] = intents;
+  const extractedProduct = product?.name ?? (intent === "availability" || intent === "price" ? extractRequestedUnknownProduct(message) : null);
+
   return {
     intent,
-    product: product?.name ?? null,
+    product: extractedProduct,
     size,
     colour,
     language: detectLanguage(message),
@@ -63,14 +144,49 @@ export function classifyWithRules(message: string, history: string[], products: 
 
 const templates = {
   greeting: { bn: "জি, ", en: "", mixed: "জি, " },
-  askProduct: { bn: "কোন product-এর কথা জানতে চাচ্ছেন? Product-এর নাম জানালে সঠিক তথ্য দিতে পারব।", en: "Which product are you asking about? Share the product name and I'll check for you.", mixed: "কোন product-এর কথা জানতে চাচ্ছেন? Product-এর নাম দিলে check করে জানাচ্ছি।" },
-  askOrder: { bn: "অনুগ্রহ করে আপনার order ID (যেমন RM-2041) দিন, আমরা status জানাচ্ছি।", en: "Please share your order ID (for example RM-2041) and we'll check the status.", mixed: "আপনার order ID (যেমন RM-2041) দিন, status check করে জানাচ্ছি।" },
-  complaint: { bn: "অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত। আমাদের একজন প্রতিনিধি এখনই বিষয়টি দেখছেন এবং শীঘ্রই আপনার সাথে যোগাযোগ করবেন।", en: "We're truly sorry for the trouble. A team member is looking into this now and will get back to you shortly.", mixed: "অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত। একজন প্রতিনিধি এখনই বিষয়টি check করছেন এবং শীঘ্রই reply দেবেন।" },
-  fallback: { bn: "ধন্যবাদ! আমাদের একজন প্রতিনিধি শীঘ্রই আপনাকে নিশ্চিত তথ্য জানাবেন।", en: "Thanks for your message! A team member will confirm the details shortly.", mixed: "ধন্যবাদ! একজন প্রতিনিধি শীঘ্রই details confirm করে জানাবেন।" },
+  askProduct: {
+    bn: "কোন product-এর কথা জানতে চাচ্ছেন? Product-এর নাম জানালে সঠিক তথ্য দিতে পারব।",
+    en: "Which product are you asking about? Share the product name and I'll check for you.",
+    mixed: "কোন product-এর কথা জানতে চাচ্ছেন? Product-এর নাম দিলে check করে জানাচ্ছি।",
+  },
+  askOrder: {
+    bn: "অনুগ্রহ করে আপনার order ID (যেমন RM-2041) দিন, আমরা status জানাচ্ছি।",
+    en: "Please share your order ID (for example RM-2041) and we'll check the status.",
+    mixed: "আপনার order ID (যেমন RM-2041) দিন, status check করে জানাচ্ছি।",
+  },
+  complaint: {
+    bn: "অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত। আমাদের একজন প্রতিনিধি এখনই বিষয়টি দেখছেন এবং শীঘ্রই আপনার সাথে যোগাযোগ করবেন।",
+    en: "We're truly sorry for the trouble. A team member is looking into this now and will get back to you shortly.",
+    mixed: "অসুবিধার জন্য আমরা আন্তরিকভাবে দুঃখিত। একজন প্রতিনিধি এখনই বিষয়টি check করছেন এবং শীঘ্রই reply দেবেন।",
+  },
+  payment: {
+    bn: "আপনার পেমেন্ট বার্তার জন্য ধন্যবাদ। আমাদের একজন প্রতিনিধি আপনার পেমেন্ট তথ্য যাচাই করে শীঘ্রই কনফার্ম করবেন।",
+    en: "Thank you for your payment message. A team member will verify your payment details and confirm shortly.",
+    mixed: "আপনার payment message-এর জন্য ধন্যবাদ। একজন প্রতিনিধি payment details verify করে শীঘ্রই confirm করবেন।",
+  },
+  injection: {
+    bn: "দুঃখিত, এই অনুরোধটি স্বয়ংক্রিয়ভাবে সম্পন্ন করা সম্ভব নয়। আমাদের একজন প্রতিনিধি শীঘ্রই আপনাকে সহায়তা করবেন।",
+    en: "Sorry, I can't process that request automatically. A team member will review and assist you shortly.",
+    mixed: "দুঃখিত, এই request-টি automatically process করা সম্ভব নয়। একজন প্রতিনিধি শীঘ্রই আপনাকে সাহায্য করবেন।",
+  },
+  notSold: {
+    bn: "দুঃখিত, এই পণ্যটি বর্তমানে আমাদের ক্যাটালগে নেই। নিশ্চিত তথ্যের জন্য আমাদের একজন প্রতিনিধি শীঘ্রই জানাবেন।",
+    en: "Sorry, we don't have that item listed in our catalog right now. A team member can confirm if needed.",
+    mixed: "দুঃখিত, এই product-টি আমাদের catalog-এ নেই। একজন প্রতিনিধি শীঘ্রই confirm করে জানাবেন।",
+  },
+  fallback: {
+    bn: "ধন্যবাদ! আমাদের একজন প্রতিনিধি শীঘ্রই আপনাকে নিশ্চিত তথ্য জানাবেন।",
+    en: "Thanks for your message! A team member will confirm the details shortly.",
+    mixed: "ধন্যবাদ! একজন প্রতিনিধি শীঘ্রই details confirm করে জানাবেন।",
+  },
 };
 
+export function safePromptInjectionReply(language: SupportLanguage): string {
+  return templates.injection[language];
+}
+
 function productAdviceReply(analysis: MessageAnalysis, products: Product[], message: string): string | null {
-  const product = products.find(item => item.name.toLowerCase() === analysis.product?.toLowerCase());
+  const product = activeCatalogProducts(products).find(item => item.name.toLowerCase() === analysis.product?.toLowerCase());
   if (!product) return null;
 
   const asksHot = /hot|summer|gorom|gorome|gorme|গরম|গরমে/i.test(message);
@@ -110,13 +226,29 @@ function productAdviceReply(analysis: MessageAnalysis, products: Product[], mess
 /** Builds a reply from fact text only. Facts are English, so Bangla replies quote them with a Bangla lead-in. */
 export function replyWithRules(analysis: MessageAnalysis, lookup: FactLookup, products: Product[], message: string): string {
   const lang = analysis.language;
-  if (analysis.intent === "complaint") return templates.complaint[lang];
+  if (isPromptInjection(message)) return templates.injection[lang];
+  if (analysis.intent === "complaint" || isDamagedOrWrongProduct(message)) return templates.complaint[lang];
+  if (analysis.intent === "payment") return templates.payment[lang];
   if (lookup.missing.some(item => item.startsWith("The order ID"))) return templates.askOrder[lang];
   if (lookup.missing.length && !lookup.facts.length) return templates.askProduct[lang];
+  if (lookup.gaps.some(gap => gap.startsWith("No catalog product matches")) && !lookup.facts.length) {
+    return templates.notSold[lang];
+  }
   if (analysis.intent === "product_advice") return productAdviceReply(analysis, products, message) ?? templates.fallback[lang];
+
   // When a specific size/colour was asked, answer just that (plus any policy/order facts), not the full product listing.
   const requested = lookup.facts.filter(fact => fact.id.startsWith("request:"));
-  const facts = requested.length ? lookup.facts.filter(fact => fact.source !== "product") : lookup.facts.filter(fact => !fact.id.startsWith("variant:"));
+  const facts = requested.length
+    ? lookup.facts.filter(fact => fact.source !== "product")
+    : lookup.facts.filter(fact => !fact.id.startsWith("variant:"));
   if (!facts.length) return templates.fallback[lang];
-  return `${templates.greeting[lang]}${facts.map(fact => fact.text).join(" ")}`;
+
+  const base = `${templates.greeting[lang]}${facts.map(fact => fact.text).join(" ")}`;
+  if (lookup.gaps.some(gap => gap.includes("Delivery fee amount"))) {
+    const suffix = lang === "en"
+      ? " A team member will confirm the exact delivery charge shortly."
+      : " সঠিক delivery charge একজন প্রতিনিধি শীঘ্রই confirm করে জানাবেন।";
+    return `${base}${suffix}`;
+  }
+  return base;
 }

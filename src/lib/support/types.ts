@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { Intent } from "@/types";
+import type { AiEngine, Intent } from "@/types";
 
 // Shared (client-safe) contract for POST /api/support/reply. No secrets or LLM code here.
 
@@ -60,8 +60,15 @@ export interface SupportReplyResult {
   decision: SupportDecision;
   /** Why the message was held for approval; empty for auto replies. */
   reasons: string[];
-  /** "llm" when GEMINI_API_KEY is set; "rules" is the keyword fallback for credential-free demos. */
-  engine: "llm" | "rules";
+  /** "llm" when Gemini succeeded; "rules" when keyword fallback was used. */
+  engine: AiEngine;
+  /** Persistence metadata returned when saved to Supabase conversations/messages/ai_approvals. */
+  conversationId?: string;
+  customerMessageId?: string;
+  aiMessageId?: string;
+  approvalId?: string;
+  duplicate?: boolean;
+  dataSource?: "supabase" | "mock-fallback";
 }
 
 export const historyMessageSchema = z.object({
@@ -71,7 +78,15 @@ export const historyMessageSchema = z.object({
 
 export const supportRequestSchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(MAX_MESSAGE_LENGTH, `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer`),
-  /** Recent turns for context (oldest first). Used only to resolve references like "this one" or "XL আছে?". */
+  /** Recent turns for context (oldest first). Ignored when conversationId is persisted in Supabase (server loads isolated history). */
   history: z.array(historyMessageSchema).max(6).default([]),
+  /** Existing Supabase conversation UUID to append to (strictly scoped to DEMO_SHOP_ID on server). */
+  conversationId: z.string().trim().min(1).max(120).optional(),
+  /** Persist conversation, messages, and approvals on the server. */
+  persist: z.boolean().optional(),
+  customerName: z.string().trim().min(1).max(160).optional(),
+  channel: z.enum(["Simulator", "Messenger", "manual", "messenger"]).optional(),
+  /** Client idempotency key to prevent duplicate messages and duplicate replies on retries. */
+  clientRequestId: z.string().trim().min(1).max(120).optional(),
 });
 export type SupportRequest = z.input<typeof supportRequestSchema>;

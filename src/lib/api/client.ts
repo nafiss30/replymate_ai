@@ -1,8 +1,8 @@
 import type { PolicyInput, ProductInput, ProductUpdateInput, VariantCreateInput, VariantUpdateInput } from "@/lib/catalog";
 import type { SupportReplyResult, SupportRequest } from "@/lib/support/types";
 import type {
-  AnalyticsOverview, CheckoutLinkResult, CheckoutSession, Conversation, IntegrationStatus,
-  Order, OrderStatus, Payment, Policy, Product, ProductCatalogStatus, ProductVariant, WeatherRecommendation,
+  AiApproval, AnalyticsOverview, ApprovalDecision, CheckoutLinkResult, CheckoutSession, Conversation, IntegrationStatus,
+  Message, Order, OrderStatus, Payment, Policy, Product, ProductCatalogStatus, ProductVariant, WeatherRecommendation,
 } from "@/types";
 
 export const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
@@ -77,11 +77,36 @@ export const api = {
   },
   conversations: {
     list: (): Promise<Conversation[]> => request("/api/conversations"),
+    listWithSource: async (): Promise<{ conversations: Conversation[]; source: ProductsSource }> => {
+      const { data, response } = await requestWithResponse<Conversation[]>("/api/conversations");
+      const header = response.headers.get("X-ReplyMate-Data-Source");
+      return { conversations: data, source: header === "mock-fallback" ? "mock-fallback" : "supabase" };
+    },
+    create: (payload?: { channel?: "Simulator" | "Messenger" | "manual" | "messenger"; customerName?: string }): Promise<Conversation> =>
+      request("/api/conversations", { method: "POST", body: JSON.stringify(payload ?? {}) }),
     get: (id: string): Promise<Conversation> => request(`/api/conversations/${encodeURIComponent(id)}`),
     messages: (id: string): Promise<Conversation["messages"]> => request(`/api/conversations/${encodeURIComponent(id)}/messages`),
+    createMessage: (id: string, payload: { body: string; senderType?: "customer" | "owner"; clientRequestId?: string }): Promise<Message> =>
+      request(`/api/conversations/${encodeURIComponent(id)}/messages`, { method: "POST", body: JSON.stringify(payload) }),
     upsert: (conversation: Conversation): Promise<Conversation> => request(`/api/conversations/${encodeURIComponent(conversation.id)}`, { method: "PUT", body: JSON.stringify(conversation) }),
     update: (id: string, payload: Partial<Conversation>): Promise<Conversation> => request(`/api/conversations/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }),
     send: (id: string, body: string): Promise<Conversation> => request(`/api/conversations/${encodeURIComponent(id)}/send`, { method: "POST", body: JSON.stringify({ body }) }),
+  },
+  approvals: {
+    list: (options?: { decision?: ApprovalDecision | "all"; conversationId?: string }): Promise<AiApproval[]> => {
+      const params = new URLSearchParams();
+      if (options?.decision) params.set("decision", options.decision);
+      if (options?.conversationId) params.set("conversationId", options.conversationId);
+      const query = params.toString();
+      return request(query ? `/api/approvals?${query}` : "/api/approvals");
+    },
+    approve: (approvalId: string, editedText?: string): Promise<{ approval: AiApproval; message: Message; conversation: Conversation }> =>
+      request(`/api/approvals/${encodeURIComponent(approvalId)}/approve`, {
+        method: "POST",
+        body: JSON.stringify(editedText !== undefined ? { editedText } : {}),
+      }),
+    reject: (approvalId: string): Promise<{ approval: AiApproval; conversation: Conversation }> =>
+      request(`/api/approvals/${encodeURIComponent(approvalId)}/reject`, { method: "POST" }),
   },
   support: {
     reply: (payload: SupportRequest): Promise<SupportReplyResult> => request("/api/support/reply", { method: "POST", body: JSON.stringify(payload) }),

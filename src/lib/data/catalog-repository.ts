@@ -217,7 +217,15 @@ export async function deleteProductVariant(productId: string, variantId: string)
   return { id: variantId };
 }
 
+async function supabasePolicies() {
+  const { getSupabasePolicyRepository } = await import("@/lib/data/supabase-policies");
+  return getSupabasePolicyRepository();
+}
+
 export async function listPolicies(): Promise<Policy[]> {
+  if (productsDataSource() === "supabase") {
+    return (await supabasePolicies()).listPolicies();
+  }
   if (demoMode()) return structuredClone(demoStore.policies);
   await connectToDatabase();
   const docs = await PolicyModel.find().sort({ createdAt: 1 }).lean<PolicyDocument[]>();
