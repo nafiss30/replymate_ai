@@ -387,6 +387,28 @@ export function createProductRepository(client: SupabaseTableClient, rawShopId: 
     return serializeProductRow(archivedRow, variants);
   }
 
+  async function restoreProduct(id: string): Promise<Product> {
+    const current = await fetchProductRow(id);
+    if (current.status !== "archived") {
+      const variants = await fetchVariantRowsForProducts([current.id]);
+      return serializeProductRow(current, variants);
+    }
+
+    const { data: restoredRow, error } = await client
+      .from("products")
+      .update({ status: "active" })
+      .eq("id", current.id)
+      .eq("shop_id", shopId)
+      .select(PRODUCT_COLUMNS)
+      .maybeSingle<ProductRow>();
+
+    if (error) mapSupabaseError(error, "restoreProduct");
+    if (!restoredRow) throw notFound("Product");
+
+    const variants = await fetchVariantRowsForProducts([restoredRow.id]);
+    return serializeProductRow(restoredRow, variants);
+  }
+
   async function createVariant(productId: string, rawInput: unknown): Promise<ProductVariant> {
     const product = await fetchProductRow(productId);
     if (product.status === "archived") {
@@ -493,6 +515,7 @@ export function createProductRepository(client: SupabaseTableClient, rawShopId: 
     createProduct,
     updateProduct,
     archiveProduct,
+    restoreProduct,
     createVariant,
     updateVariant,
     updateVariantStock,

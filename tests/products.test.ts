@@ -395,9 +395,19 @@ test("archive product persists and blocks edits, variant changes, and stock upda
     () => repo.deleteVariant(product.id, variant.id),
     error => error instanceof HttpError && error.status === 409,
   );
+
+  // Restoring an archived product unlocks edits and stock updates again and persists after refresh
+  const restored = await repo.restoreProduct(product.id);
+  assert.equal(restored.catalogStatus, "active");
+  const updatedAfterRestore = await repo.updateVariantStock(product.id, variant.id, { stock: 20 });
+  assert.equal(updatedAfterRestore.stock, 20);
+  const freshRepo = createProductRepository(db.createClient(), SHOP_A);
+  const reloaded = await freshRepo.getProduct(product.id);
+  assert.equal(reloaded.catalogStatus, "active");
+  assert.equal(reloaded.stock, 20);
 });
 
-test("blocks cross-shop ID access for read, edit, archive, variant, and stock operations", async () => {
+test("blocks cross-shop ID access for read, edit, archive, restore, variant, and stock operations", async () => {
   const db = new FakeSupabaseDb();
   const shopA = createProductRepository(db.createClient(), SHOP_A);
   const shopB = createProductRepository(db.createClient(), SHOP_B);
@@ -410,11 +420,12 @@ test("blocks cross-shop ID access for read, edit, archive, variant, and stock op
     stock: 7,
   });
 
-  // Shop A cannot see, edit, archive, or modify Shop B's product or variant
+  // Shop A cannot see, edit, archive, restore, or modify Shop B's product or variant
   assert.equal((await shopA.listProducts({ includeArchived: true })).length, 0);
   await assert.rejects(() => shopA.getProduct(otherShopProduct.id), error => error instanceof HttpError && error.status === 404);
   await assert.rejects(() => shopA.updateProduct(otherShopProduct.id, { price: 100 }), error => error instanceof HttpError && error.status === 404);
   await assert.rejects(() => shopA.archiveProduct(otherShopProduct.id), error => error instanceof HttpError && error.status === 404);
+  await assert.rejects(() => shopA.restoreProduct(otherShopProduct.id), error => error instanceof HttpError && error.status === 404);
   await assert.rejects(() => shopA.createVariant(otherShopProduct.id, { sku: "HACK-1", stock: 1 }), error => error instanceof HttpError && error.status === 404);
   await assert.rejects(() => shopA.updateVariant(otherShopProduct.id, otherShopVariant.id, { stock: 99 }), error => error instanceof HttpError && error.status === 404);
   await assert.rejects(() => shopA.updateVariantStock(otherShopProduct.id, otherShopVariant.id, { stock: 99 }), error => error instanceof HttpError && error.status === 404);

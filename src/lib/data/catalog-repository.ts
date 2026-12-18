@@ -116,6 +116,16 @@ export async function archiveProduct(id: string): Promise<Product> {
   return structuredClone(demoStore.products[index]);
 }
 
+export async function restoreProduct(id: string): Promise<Product> {
+  if (productsDataSource() === "supabase") {
+    return (await supabaseProducts()).restoreProduct(id);
+  }
+  const index = findDemoIndex(demoStore.products, id);
+  if (index < 0) throw notFound("Product");
+  demoStore.products[index] = { ...demoStore.products[index], catalogStatus: "active" };
+  return structuredClone(demoStore.products[index]);
+}
+
 export async function removeProduct(id: string): Promise<Product> {
   return archiveProduct(id);
 }

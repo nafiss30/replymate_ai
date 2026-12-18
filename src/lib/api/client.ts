@@ -58,6 +58,7 @@ export const api = {
     create: (payload: ProductInput): Promise<Product> => request("/api/products", { method: "POST", body: JSON.stringify(payload) }),
     update: (id: string, payload: ProductUpdateInput): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }),
     archive: (id: string): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}/archive`, { method: "POST" }),
+    restore: (id: string): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}/restore`, { method: "POST" }),
     remove: (id: string): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
     createVariant: (productId: string, payload: VariantCreateInput): Promise<ProductVariant> =>
       request(`/api/products/${encodeURIComponent(productId)}/variants`, { method: "POST", body: JSON.stringify(payload) }),

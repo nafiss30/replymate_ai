@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle, Archive, Boxes, Check, Edit3, Grid2X2, List, Loader2,
-  PackagePlus, Plus, RefreshCw, Search, Trash2, X,
+  PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, X,
 } from "lucide-react";
 import { api, ApiError, type ProductsSource } from "@/lib/api/client";
 import type { ProductInput, ProductUpdateInput, VariantCreateInput } from "@/lib/catalog";
@@ -109,6 +109,7 @@ export function ProductManager() {
   const [variantBusyId, setVariantBusyId] = useState<string | null>(null);
   const [addingVariant, setAddingVariant] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [variantError, setVariantError] = useState<string | null>(null);
   const [formNotice, setFormNotice] = useState<string | null>(null);
 
   const fetchItems = useCallback(
@@ -182,6 +183,7 @@ export function ProductManager() {
     setVariantDrafts([]);
     setNewVariant(emptyVariantDraft());
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     setModalOpen(true);
   };
@@ -200,6 +202,7 @@ export function ProductManager() {
     setVariantDrafts(item.variants.map(toVariantDraft));
     setNewVariant(emptyVariantDraft());
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     setModalOpen(true);
   };
@@ -209,6 +212,7 @@ export function ProductManager() {
     if (isArchived) return;
     setSaving(true);
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     try {
       const parsedPrice = Number(form.price);
@@ -260,15 +264,35 @@ export function ProductManager() {
 
   const archiveCurrent = async () => {
     if (!editingId || isArchived) return;
-    if (!window.confirm(`Archive "${form.name}"? Archived products stay in history and cannot be edited.`)) return;
+    if (!window.confirm(`Archive "${form.name}"? Archived products stay in history and cannot be edited until restored.`)) return;
     setSaving(true);
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     try {
       const archived = await api.products.archive(editingId);
       setItems(current => current.map(item => (item.id === editingId ? archived : item)));
       setForm(current => ({ ...current, catalogStatus: "archived" }));
-      setFormNotice("Product archived.");
+      setFormNotice("Product archived. Click Restore product anytime to undo.");
+    } catch (error) {
+      setFormError(errorMessage(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const restoreCurrent = async () => {
+    if (!editingId || !isArchived) return;
+    if (!window.confirm(`Restore "${form.name}" to Active? You will be able to edit details, variants, and stock again.`)) return;
+    setSaving(true);
+    setFormError(null);
+    setVariantError(null);
+    setFormNotice(null);
+    try {
+      const restored = await api.products.restore(editingId);
+      setItems(current => current.map(item => (item.id === editingId ? restored : item)));
+      setForm(current => ({ ...current, catalogStatus: restored.catalogStatus ?? "active" }));
+      setFormNotice("Product restored to Active.");
     } catch (error) {
       setFormError(errorMessage(error));
     } finally {
@@ -280,6 +304,7 @@ export function ProductManager() {
     if (!editingId || isArchived) return;
     setAddingVariant(true);
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     try {
       const payload: VariantCreateInput = {
@@ -294,7 +319,9 @@ export function ProductManager() {
       setNewVariant(emptyVariantDraft());
       setFormNotice(`Variant ${payload.sku} added.`);
     } catch (error) {
-      setFormError(errorMessage(error));
+      const message = errorMessage(error);
+      setFormError(message);
+      setVariantError(message);
     } finally {
       setAddingVariant(false);
     }
@@ -306,6 +333,7 @@ export function ProductManager() {
     if (!original) return;
     setVariantBusyId(draft.id);
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     try {
       const nextStock = Number(draft.stock);
@@ -330,7 +358,9 @@ export function ProductManager() {
       await syncSingleProduct(editingId);
       setFormNotice(`Updated variant ${draft.sku.trim()}.`);
     } catch (error) {
-      setFormError(errorMessage(error));
+      const message = errorMessage(error);
+      setFormError(message);
+      setVariantError(message);
     } finally {
       setVariantBusyId(null);
     }
@@ -341,13 +371,16 @@ export function ProductManager() {
     if (!window.confirm(`Remove variant "${draft.sku}"?`)) return;
     setVariantBusyId(draft.id);
     setFormError(null);
+    setVariantError(null);
     setFormNotice(null);
     try {
       await api.products.removeVariant(editingId, draft.id);
       await syncSingleProduct(editingId);
       setFormNotice(`Removed variant ${draft.sku}.`);
     } catch (error) {
-      setFormError(errorMessage(error));
+      const message = errorMessage(error);
+      setFormError(message);
+      setVariantError(message);
     } finally {
       setVariantBusyId(null);
     }
@@ -544,8 +577,8 @@ export function ProductManager() {
 
       {modalOpen ? (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-black/50 p-4">
-          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-[#FFF7ED] shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#FED7AA] px-5 py-4">
+          <div className="flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-[#FFF7ED] shadow-2xl">
+            <div className="flex shrink-0 items-center justify-between border-b border-[#FED7AA] px-5 py-4">
               <div>
                 <h2 className="text-lg font-black">{editingId ? (isArchived ? "Archived product" : "Edit product & inventory") : "Add product"}</h2>
                 <p className="text-xs text-[#78716C]">
@@ -557,25 +590,40 @@ export function ProductManager() {
               <button aria-label="Close modal" onClick={() => setModalOpen(false)} className="grid h-9 w-9 place-items-center rounded-xl hover:bg-[#FFEDD5]"><X size={18} /></button>
             </div>
 
-            <div className="space-y-6 p-5">
+            {formError || formNotice ? (
+              <div className="shrink-0 space-y-2 border-b border-[#FED7AA] bg-[#FFF7ED] px-5 py-3">
+                {formError ? (
+                  <div role="alert" className="flex items-center justify-between gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] px-4 py-2.5 text-sm font-semibold text-[#9A3412]">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle size={16} className="shrink-0" />
+                      <span>{formError}</span>
+                    </div>
+                    <button type="button" aria-label="Dismiss error" onClick={() => { setFormError(null); setVariantError(null); }} className="rounded-lg p-1 hover:bg-[#FED7AA]"><X size={14} /></button>
+                  </div>
+                ) : null}
+                {formNotice ? (
+                  <div role="status" className="flex items-center justify-between gap-2 rounded-xl border border-[#FED7AA] bg-white px-4 py-2.5 text-sm font-semibold text-[#171717]">
+                    <div className="flex items-center gap-2">
+                      <Check size={16} className="shrink-0 text-[#EA580C]" />
+                      <span>{formNotice}</span>
+                    </div>
+                    <button type="button" aria-label="Dismiss notice" onClick={() => setFormNotice(null)} className="rounded-lg p-1 hover:bg-[#FFEDD5]"><X size={14} /></button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="flex-1 space-y-6 overflow-y-auto p-5">
               {isArchived ? (
-                <div role="status" className="flex items-center gap-2 rounded-xl border border-[#D6D3D1] bg-white px-4 py-3 text-sm font-semibold text-[#44403C]">
-                  <Archive size={16} />
-                  <span>This product is archived. Details, variants, and stock are locked.</span>
-                </div>
-              ) : null}
-
-              {formError ? (
-                <div role="alert" className="flex items-center gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] px-4 py-3 text-sm font-semibold text-[#9A3412]">
-                  <AlertTriangle size={16} className="shrink-0" />
-                  <span>{formError}</span>
-                </div>
-              ) : null}
-
-              {formNotice ? (
-                <div role="status" className="flex items-center gap-2 rounded-xl border border-[#FED7AA] bg-white px-4 py-3 text-sm font-semibold text-[#171717]">
-                  <Check size={16} className="shrink-0 text-[#EA580C]" />
-                  <span>{formNotice}</span>
+                <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#D6D3D1] bg-white px-4 py-3 text-sm font-semibold text-[#44403C]">
+                  <div className="flex items-center gap-2">
+                    <Archive size={16} className="shrink-0" />
+                    <span>This product is archived. Details, variants, and stock are locked.</span>
+                  </div>
+                  <Button type="button" size="sm" onClick={() => void restoreCurrent()} disabled={saving}>
+                    {saving ? <Loader2 size={14} className="animate-spin" /> : <RotateCcw size={14} />}
+                    Restore product
+                  </Button>
                 </div>
               ) : null}
 
@@ -641,10 +689,17 @@ export function ProductManager() {
                 ) : null}
 
                 <div className="flex items-center justify-between gap-2 border-t border-[#FED7AA] pt-4 sm:col-span-2">
-                  {editingId && !isArchived ? (
-                    <Button type="button" variant="danger" onClick={() => void archiveCurrent()} disabled={saving}>
-                      <Archive size={15} />Archive product
-                    </Button>
+                  {editingId ? (
+                    isArchived ? (
+                      <Button type="button" onClick={() => void restoreCurrent()} disabled={saving}>
+                        {saving ? <Loader2 size={15} className="animate-spin" /> : <RotateCcw size={15} />}
+                        Restore product
+                      </Button>
+                    ) : (
+                      <Button type="button" variant="danger" onClick={() => void archiveCurrent()} disabled={saving}>
+                        <Archive size={15} />Archive product
+                      </Button>
+                    )
                   ) : <span />}
                   <div className="flex gap-2">
                     <Button type="button" variant="secondary" onClick={() => setModalOpen(false)} disabled={saving}>Close</Button>
@@ -719,6 +774,12 @@ export function ProductManager() {
                   {!isArchived ? (
                     <div className="rounded-2xl border border-[#FED7AA] bg-white p-4">
                       <p className="mb-3 text-xs font-black uppercase tracking-wider text-[#EA580C]">Add new variant</p>
+                      {variantError ? (
+                        <div role="alert" className="mb-3 flex items-center gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] px-3.5 py-2.5 text-xs font-semibold text-[#9A3412]">
+                          <AlertTriangle size={15} className="shrink-0" />
+                          <span>{variantError}</span>
+                        </div>
+                      ) : null}
                       <div className="grid gap-2 sm:grid-cols-12">
                         <div className="sm:col-span-3">
                           <Label htmlFor="new-variant-sku">SKU</Label>
