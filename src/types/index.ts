@@ -46,9 +46,12 @@ export interface ProductVariant {
   colour: string;
   stock: number;
   sku: string;
+  /** Optional variant-specific price override in BDT; null/undefined uses the product base price. */
+  price?: number | null;
 }
 
 export type ProductStatus = "Active" | "Low stock" | "Out of stock";
+export type ProductCatalogStatus = "active" | "inactive" | "archived";
 
 export interface Product {
   id: string;
@@ -69,8 +72,12 @@ export interface Product {
   weatherTags: string[];
   /** Derived from `stock`; never stored. */
   status: ProductStatus;
+  /** Persistent Supabase catalog lifecycle status. */
+  catalogStatus?: ProductCatalogStatus;
   /** Optional per size/colour stock breakdown. */
   variants: ProductVariant[];
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export type PolicyType = "delivery" | "return" | "exchange" | "payment" | "custom";

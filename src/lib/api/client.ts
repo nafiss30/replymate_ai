@@ -1,11 +1,13 @@
-import type { PolicyInput, ProductInput } from "@/lib/catalog";
+import type { PolicyInput, ProductInput, ProductUpdateInput, VariantCreateInput, VariantUpdateInput } from "@/lib/catalog";
 import type { SupportReplyResult, SupportRequest } from "@/lib/support/types";
 import type {
   AnalyticsOverview, CheckoutLinkResult, CheckoutSession, Conversation, IntegrationStatus,
-  Order, OrderStatus, Payment, Policy, Product, WeatherRecommendation,
+  Order, OrderStatus, Payment, Policy, Product, ProductCatalogStatus, ProductVariant, WeatherRecommendation,
 } from "@/types";
 
 export const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
+
+export type ProductsSource = "supabase" | "mock-fallback";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public details?: unknown) {
@@ -14,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestWithResponse<T>(path: string, init?: RequestInit): Promise<{ data: T; response: Response }> {
   const response = await fetch(path, {
     ...init,
     credentials: "same-origin",
@@ -26,16 +28,45 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     const error = body as { message?: string; details?: unknown } | null;
     throw new ApiError(error?.message || "Request failed", response.status, error?.details);
   }
-  return body as T;
+  return { data: body as T, response };
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const { data } = await requestWithResponse<T>(path, init);
+  return data;
+}
+
+function buildProductsQuery(options?: { includeArchived?: boolean; status?: ProductCatalogStatus | "all" }): string {
+  if (!options) return "/api/products";
+  const params = new URLSearchParams();
+  if (options.includeArchived) params.set("includeArchived", "true");
+  if (options.status) params.set("status", options.status);
+  const query = params.toString();
+  return query ? `/api/products?${query}` : "/api/products";
 }
 
 export const api = {
   products: {
-    list: (): Promise<Product[]> => request("/api/products"),
+    list: (options?: { includeArchived?: boolean; status?: ProductCatalogStatus | "all" }): Promise<Product[]> =>
+      request(buildProductsQuery(options)),
+    listWithSource: async (options?: { includeArchived?: boolean; status?: ProductCatalogStatus | "all" }): Promise<{ products: Product[]; source: ProductsSource }> => {
+      const { data, response } = await requestWithResponse<Product[]>(buildProductsQuery(options));
+      const header = response.headers.get("X-ReplyMate-Data-Source");
+      return { products: data, source: header === "mock-fallback" ? "mock-fallback" : "supabase" };
+    },
     get: (id: string): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}`),
     create: (payload: ProductInput): Promise<Product> => request("/api/products", { method: "POST", body: JSON.stringify(payload) }),
-    update: (id: string, payload: Partial<ProductInput>): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }),
-    remove: (id: string): Promise<{ id: string }> => request(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    update: (id: string, payload: ProductUpdateInput): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(payload) }),
+    archive: (id: string): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}/archive`, { method: "POST" }),
+    remove: (id: string): Promise<Product> => request(`/api/products/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    createVariant: (productId: string, payload: VariantCreateInput): Promise<ProductVariant> =>
+      request(`/api/products/${encodeURIComponent(productId)}/variants`, { method: "POST", body: JSON.stringify(payload) }),
+    updateVariant: (productId: string, variantId: string, payload: VariantUpdateInput): Promise<ProductVariant> =>
+      request(`/api/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, { method: "PATCH", body: JSON.stringify(payload) }),
+    updateVariantStock: (productId: string, variantId: string, stock: number): Promise<ProductVariant> =>
+      request(`/api/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/stock`, { method: "PATCH", body: JSON.stringify({ stock }) }),
+    removeVariant: (productId: string, variantId: string): Promise<{ id: string }> =>
+      request(`/api/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, { method: "DELETE" }),
   },
   policies: {
     list: (): Promise<Policy[]> => request("/api/policies"),
