@@ -839,11 +839,19 @@ export function createConversationRepository(client: SupabaseTableClient, rawSho
 
     if (approvalError) mapSupabaseConversationError(approvalError, "approveDraft:updateApproval");
 
+    const { data: remainingPending } = await client
+      .from("ai_approvals")
+      .select("id")
+      .eq("shop_id", shopId)
+      .eq("conversation_id", existing.conversation_id)
+      .eq("decision", "pending");
+    const pendingCount = Array.isArray(remainingPending) ? remainingPending.length : 0;
+
     const { error: convError } = await client
       .from("conversations")
       .update({
-        status: "open",
-        unread_count: 0,
+        status: pendingCount > 0 ? "pending_review" : "open",
+        unread_count: pendingCount,
         last_message_at: nowIso,
       })
       .eq("id", existing.conversation_id)
@@ -878,10 +886,19 @@ export function createConversationRepository(client: SupabaseTableClient, rawSho
 
     if (approvalError) mapSupabaseConversationError(approvalError, "rejectDraft:updateApproval");
 
+    const { data: remainingPending } = await client
+      .from("ai_approvals")
+      .select("id")
+      .eq("shop_id", shopId)
+      .eq("conversation_id", existing.conversation_id)
+      .eq("decision", "pending");
+    const pendingCount = Array.isArray(remainingPending) ? remainingPending.length : 0;
+
     const { error: convError } = await client
       .from("conversations")
       .update({
         status: "pending_review",
+        unread_count: pendingCount,
       })
       .eq("id", existing.conversation_id)
       .eq("shop_id", shopId);
