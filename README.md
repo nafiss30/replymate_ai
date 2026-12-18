@@ -11,7 +11,7 @@ ReplyMate AI is a Bangla-English customer-support, checkout, payment, and order-
 - Meta Messenger webhook verification, signature validation, webhook processing, and Send API
 - Product, policy, conversation, order, payment, and analytics repositories
 - Signed, expiring, tamper-resistant customer checkout links
-- Cash on Delivery, manual bKash/Nagad review, and SSLCommerz sandbox flow
+- Cash on Delivery and manual payment (bKash/Nagad) review flow
 - Live Open-Meteo weather recommendations
 - Server-side demo store today; MongoDB models and seed command ready for the database connection
 

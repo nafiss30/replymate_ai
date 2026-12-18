@@ -25,7 +25,7 @@ Read the applicable Next.js guide in `node_modules/next/dist/docs/` before chang
 - Server Components call repositories directly; they do not HTTP-call their own Route Handlers.
 - Repositories select the in-memory demo store or MongoDB through `NEXT_PUBLIC_DEMO_MODE`.
 - `proxy.ts` protects owner pages and private APIs. Auth, health, signed checkout, Messenger webhook, and payment callbacks are intentionally public.
-- Never expose `MONGODB_URI`, `GEMINI_API_KEY`, `META_*`, `SSLCOMMERZ_*`, `AUTH_SECRET`, or signing secrets in client code.
+- Never expose `MONGODB_URI`, `SUPABASE_SECRET_KEY`, `GEMINI_API_KEY`, `META_*`, `AUTH_SECRET`, or signing secrets in client code.
 - Complaints, payments, unclear intent, low confidence, missing facts, and ungrounded numbers require owner review.
 
 See `docs/BACKEND_INTEGRATION_GUIDE.md` for contracts and operational setup.

@@ -76,7 +76,7 @@ Restart the dev server after saving. `.env.local` is ignored by Git.
 
 Open the Vercel project → **Settings → Environment Variables**. Add the four variables above with the **Preview** target selected. Keep `SUPABASE_SECRET_KEY` server-only. Redeploy the feature branch after saving variables.
 
-The current UI still uses the existing API routes and demo store. This phase does not migrate Product UI, Conversations UI, Orders UI, Messenger, Vector Search, Supabase Auth, or SSLCommerz.
+The current UI still uses the existing API routes and demo store. This phase does not migrate Product UI, Conversations UI, Orders UI, Messenger, Vector Search, or Supabase Auth.
 
 ## Health check
 

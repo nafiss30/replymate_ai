@@ -6,7 +6,6 @@ export function proxy(request: NextRequest) {
   const publicApi = path.startsWith("/api/auth/")
     || path === "/api/health"
     || path === "/api/integrations/messenger/webhook"
-    || path.startsWith("/api/payments/sslcommerz/")
     || (path.startsWith("/api/checkout-links/") && path !== "/api/checkout-links/");
   if (path.startsWith("/api/") && publicApi) return NextResponse.next();
   if (verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();

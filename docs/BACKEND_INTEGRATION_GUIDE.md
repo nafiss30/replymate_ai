@@ -31,7 +31,7 @@ Browser UI
 Public providers
   Meta webhook → signature check → support pipeline → Send API/repository
   Open-Meteo → weather adapter → catalog scoring
-  SSLCommerz → session API → hosted gateway → IPN validation → payment/order update
+  Checkout → signed link → Cash on Delivery / Manual Payment → atomic Supabase order & stock deduction
 ```
 
 This separation is important: pages do not know which database is used, secrets never enter browser JavaScript, and switching to MongoDB does not require rewriting the UI or API contracts.
@@ -60,7 +60,7 @@ If a configured key cannot reach Gemini or the model rejects a request, the scri
 
 ## 4. Important APIs
 
-Owner APIs require the signed HttpOnly login cookie. Public exceptions are health, auth, signed checkout, Meta webhook, and SSLCommerz callbacks.
+Owner APIs require the signed HttpOnly login cookie. Public exceptions are health, auth, signed checkout, and Meta webhook.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -116,9 +116,9 @@ The owner builds a cart at `/cart`. The server calculates the total and issues a
 
 - COD creates an order and COD payment record.
 - bKash/Nagad requires a transaction ID and creates a pending manual review.
-- SSLCommerz creates the order, opens the hosted sandbox gateway, validates IPN data using the validation API, compares amount/currency/risk, records the payment, and confirms only a safe verified order.
+- Signed checkout links support Cash on Delivery and Manual Payment (bKash/Nagad/Manual Payment) with server-verified prices, stock, and atomic PostgreSQL order creation.
 
-For SSLCommerz, add sandbox Store ID/password and keep `SSLCOMMERZ_IS_LIVE=false`. The callback page is informational; IPN validation is authoritative.
+Manual payment transaction references enter `manual_review` until verified by the owner in the dashboard.
 
 ## 7. Database connection day
 
@@ -154,8 +154,8 @@ Then verify:
 - A signed checkout creates only one order even after repeat submit.
 - COD/manual payment appears at `/payments`.
 - Dhaka weather returns live Open-Meteo data and catalog matches.
-- Meta and SSLCommerz live checks are done only after their credentials are configured.
+- Meta live checks are done only after Meta credentials are configured.
 
 ## 9. What to say in the viva/demo
 
-“The Route Handler is the trust boundary. It authenticates the owner or verifies a public signature/token, validates input with Zod, then calls a repository or provider adapter. The repository hides whether data comes from the demo store or MongoDB. AI replies are grounded in catalog and policy facts; risky intents and ungrounded answers are held for human approval. Payment callbacks are not trusted directly—the IPN is validated with SSLCommerz before an order is confirmed.”
+“The Route Handler is the trust boundary. It authenticates the owner or verifies a public signature/token, validates input with Zod, then calls a Supabase repository or provider adapter. AI replies are grounded in catalog and policy facts; risky intents and ungrounded answers are held for human approval. Orders compute totals on the server and deduct stock atomically in PostgreSQL; manual payments require owner verification.”

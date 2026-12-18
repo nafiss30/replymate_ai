@@ -2,7 +2,7 @@ import type { PolicyInput, ProductInput, ProductUpdateInput, VariantCreateInput,
 import type { SupportReplyResult, SupportRequest } from "@/lib/support/types";
 import type {
   AiApproval, AnalyticsOverview, ApprovalDecision, CheckoutLinkResult, CheckoutSession, Conversation, IntegrationStatus,
-  Message, Order, OrderStatus, Payment, Policy, Product, ProductCatalogStatus, ProductVariant, WeatherRecommendation,
+  Message, Order, OrderPaymentMethod, OrderPaymentStatus, OrderStatus, Payment, Policy, Product, ProductCatalogStatus, ProductVariant, WeatherRecommendation,
 } from "@/types";
 
 export const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
@@ -114,17 +114,36 @@ export const api = {
   orders: {
     list: (): Promise<Order[]> => request("/api/orders"),
     get: (id: string): Promise<Order> => request(`/api/orders/${encodeURIComponent(id)}`),
-    create: (payload: Omit<Order, "id" | "status" | "subtotal" | "total" | "createdAt">): Promise<Order> => request("/api/orders", { method: "POST", body: JSON.stringify(payload) }),
+    create: (payload: {
+      customer: string;
+      phone: string;
+      address: string;
+      zone: Order["zone"];
+      paymentMethod: OrderPaymentMethod;
+      paymentReference?: string;
+      items: Array<{ variantId: string; quantity: number }>;
+      conversationId?: string;
+      idempotencyKey?: string;
+    }): Promise<Order> => request("/api/orders", { method: "POST", body: JSON.stringify(payload) }),
     updateStatus: (id: string, status: OrderStatus): Promise<Order> => request(`/api/orders/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    updatePaymentStatus: (id: string, payload: { paymentStatus: OrderPaymentStatus; paymentReference?: string }): Promise<Order> =>
+      request(`/api/orders/${encodeURIComponent(id)}/payment`, { method: "PATCH", body: JSON.stringify(payload) }),
   },
   payments: {
     list: (): Promise<Payment[]> => request("/api/payments/manual"),
     submitManual: (payload: Omit<Payment, "id" | "status" | "submittedAt">): Promise<Payment> => request("/api/payments/manual", { method: "POST", body: JSON.stringify(payload) }),
     verifyManual: (id: string, status: "Verified" | "Rejected"): Promise<Payment> => request("/api/payments/manual", { method: "PATCH", body: JSON.stringify({ id, status }) }),
-    initiateSslCommerz: (orderId: string, customerEmail: string, checkoutToken: string): Promise<{ transactionId: string; gatewayUrl: string; sessionKey: string }> => request("/api/payments/sslcommerz/initiate", { method: "POST", body: JSON.stringify({ orderId, customerEmail, checkoutToken }) }),
   },
   checkoutLinks: {
-    create: (payload: Omit<CheckoutSession, "checkoutId" | "subtotal" | "total" | "expiresAt">): Promise<CheckoutLinkResult> => request("/api/checkout-links", { method: "POST", body: JSON.stringify(payload) }),
+    create: (payload: {
+      customer: string;
+      phone: string;
+      email?: string;
+      address: string;
+      zone: Order["zone"];
+      paymentMethod: OrderPaymentMethod;
+      items: Array<{ productId?: string; variantId: string; quantity: number }>;
+    }): Promise<CheckoutLinkResult> => request("/api/checkout-links", { method: "POST", body: JSON.stringify(payload) }),
     get: (token: string): Promise<CheckoutSession> => request(`/api/checkout-links/${encodeURIComponent(token)}`),
     confirm: (token: string, transactionId?: string): Promise<{ order: Order; reused: boolean }> => request(`/api/checkout-links/${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify({ transactionId }) }),
   },

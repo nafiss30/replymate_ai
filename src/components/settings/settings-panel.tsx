@@ -1,14 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bot, Check, CloudSun, CreditCard, Database, KeyRound, MessageCircleMore, RefreshCw, ShieldCheck } from "lucide-react";
+import { Bot, Check, CloudSun, Database, KeyRound, MessageCircleMore, RefreshCw, ShieldCheck } from "lucide-react";
 import { api, ApiError } from "@/lib/api/client";
 import type { IntegrationCheck, IntegrationStatus } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
-const icons: Record<IntegrationCheck["key"], typeof Bot> = { database: Database, gemini: Bot, messenger: MessageCircleMore, weather: CloudSun, sslcommerz: CreditCard, auth: ShieldCheck };
+const icons: Record<IntegrationCheck["key"], typeof Bot> = { database: Database, gemini: Bot, messenger: MessageCircleMore, weather: CloudSun, auth: ShieldCheck };
 
 export function SettingsPanel() {
   const [status, setStatus] = useState<IntegrationStatus | null>(null);

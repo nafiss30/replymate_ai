@@ -12,8 +12,10 @@ export type Intent =
 
 export type Sentiment = "Normal" | "Positive" | "Confused" | "Urgent" | "Angry" | "Complaint";
 export type ConversationStatus = "Pending Review" | "Approved" | "Needs Human Reply" | "Complaint" | "Resolved";
-export type OrderStatus = "Pending" | "Confirmed" | "Packed" | "Shipped" | "Delivered" | "Cancelled" | "Return Requested";
+export type OrderStatus = "Pending" | "Confirmed" | "Processing" | "Shipped" | "Delivered" | "Cancelled";
 export type PaymentStatus = "Pending" | "Verified" | "Rejected" | "COD";
+export type OrderPaymentStatus = "unpaid" | "manual_review" | "paid" | "rejected";
+export type OrderPaymentMethod = "Cash on Delivery" | "bKash" | "Nagad" | "Manual Payment";
 
 export type AiEngine = "llm" | "rules";
 export type ApprovalDecision = "pending" | "approved" | "rejected";
@@ -132,6 +134,8 @@ export interface Policy {
 }
 
 export interface OrderItem {
+  productId?: string;
+  variantId?: string;
   product: string;
   size: string;
   colour: string;
@@ -141,11 +145,14 @@ export interface OrderItem {
 
 export interface Order {
   id: string;
+  orderNumber?: string;
   customer: string;
   phone: string;
   address: string;
   zone: "Inside Dhaka" | "Outside Dhaka" | "Same-day Dhaka";
-  paymentMethod: "Cash on Delivery" | "bKash" | "Nagad" | "SSLCommerz Sandbox";
+  paymentMethod: OrderPaymentMethod;
+  paymentStatus?: OrderPaymentStatus;
+  paymentReference?: string | null;
   status: OrderStatus;
   items: OrderItem[];
   subtotal: number;
@@ -158,11 +165,13 @@ export interface Order {
 export interface Payment {
   id: string;
   orderId: string;
+  orderNumber?: string;
   customer: string;
-  method: "Cash on Delivery" | "bKash" | "Nagad" | "SSLCommerz Sandbox";
+  method: OrderPaymentMethod;
   transactionId?: string;
   amount: number;
   status: PaymentStatus;
+  paymentStatus?: OrderPaymentStatus;
   submittedAt: string;
 }
 
@@ -196,7 +205,7 @@ export interface AnalyticsOverview {
 }
 
 export interface IntegrationCheck {
-  key: "database" | "gemini" | "messenger" | "weather" | "sslcommerz" | "auth";
+  key: "database" | "gemini" | "messenger" | "weather" | "auth";
   label: string;
   configured: boolean;
   detail: string;
@@ -211,6 +220,7 @@ export interface IntegrationStatus {
 
 export interface CheckoutItem {
   productId?: string;
+  variantId?: string;
   product: string;
   size: string;
   colour: string;

@@ -2,12 +2,12 @@ import { connectToDatabase } from "@/lib/db/mongodb";
 import { demoId, demoMode, demoStore, findDemoIndex } from "@/lib/data/demo-store";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
 import { productsDataSource, type ProductsDataSource } from "@/lib/data/catalog-repository";
-import { calculateOrder, conversationInputSchema, conversationUpdateSchema, manualPaymentInputSchema, orderInputSchema } from "@/lib/operations";
+import { calculateOrder, conversationInputSchema, conversationUpdateSchema, deliveryFeeForZone, manualPaymentInputSchema, orderInputSchema } from "@/lib/operations";
 import type { SupportReplyResult } from "@/lib/support/types";
 import { ConversationModel, serializeConversation, type ConversationDocument } from "@/models/conversation";
 import { OrderModel, serializeOrder, type OrderDocument } from "@/models/order";
 import { PaymentModel, serializePayment, type PaymentDocument } from "@/models/payment";
-import type { AiApproval, AnalyticsOverview, ApprovalDecision, Conversation, Message, Order, OrderStatus, Payment, PaymentStatus } from "@/types";
+import type { AiApproval, AnalyticsOverview, ApprovalDecision, Conversation, Message, Order, OrderPaymentStatus, OrderStatus, Payment, PaymentStatus } from "@/types";
 
 const now = () => new Date().toISOString();
 
@@ -15,9 +15,18 @@ export function conversationsDataSource(): ProductsDataSource {
   return productsDataSource();
 }
 
+export function ordersDataSource(): ProductsDataSource {
+  return productsDataSource();
+}
+
 async function supabaseConversations() {
   const { getSupabaseConversationRepository } = await import("@/lib/data/supabase-conversations");
   return getSupabaseConversationRepository();
+}
+
+async function supabaseOrders() {
+  const { getSupabaseOrderRepository } = await import("@/lib/data/supabase-orders");
+  return getSupabaseOrderRepository();
 }
 
 function conversationDocument(conversation: Conversation) {
@@ -299,6 +308,9 @@ export async function updateConversation(id: string, input: Partial<Conversation
 }
 
 export async function listOrders(): Promise<Order[]> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).listOrders();
+  }
   if (demoMode()) return structuredClone(demoStore.orders);
   await connectToDatabase();
   const docs = await OrderModel.find().sort({ createdAt: -1 }).lean<OrderDocument[]>();
@@ -306,6 +318,9 @@ export async function listOrders(): Promise<Order[]> {
 }
 
 export async function getOrder(id: string): Promise<Order> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).getOrder(id);
+  }
   if (demoMode()) {
     const order = demoStore.orders.find(item => item.id === id);
     if (!order) throw notFound("Order");
@@ -322,14 +337,32 @@ function nextOrderId(): string {
   return `RM-${largest + 1}`;
 }
 
-export async function createOrder(input: unknown): Promise<Order> {
+export async function createOrderWithMeta(input: unknown): Promise<{ order: Order; reused: boolean }> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).createOrder(input);
+  }
   const fields = orderInputSchema.parse(input);
-  const totals = calculateOrder(fields.items, fields.deliveryCharge);
+  const deliveryCharge = deliveryFeeForZone(fields.zone);
+  const totals = calculateOrder(fields.items, deliveryCharge);
   const orderId = demoMode() ? nextOrderId() : `RM-${Date.now().toString().slice(-8)}`;
-  const order: Order = { ...fields, ...totals, id: orderId, status: "Pending", createdAt: now() };
+  const paymentStatus: OrderPaymentStatus = fields.paymentMethod === "Cash on Delivery"
+    ? "unpaid"
+    : fields.paymentReference
+      ? "manual_review"
+      : "unpaid";
+  const order: Order = {
+    ...fields,
+    ...totals,
+    id: orderId,
+    orderNumber: orderId,
+    paymentStatus,
+    paymentReference: fields.paymentReference ?? null,
+    status: "Pending",
+    createdAt: now(),
+  };
   if (demoMode()) {
     demoStore.orders.unshift(order);
-    return structuredClone(order);
+    return { order: structuredClone(order), reused: false };
   }
   await connectToDatabase();
   const orderFields = {
@@ -338,14 +371,21 @@ export async function createOrder(input: unknown): Promise<Order> {
     deliveryCharge: order.deliveryCharge, total: order.total, conversationId: order.conversationId,
   };
   const doc = await OrderModel.create({ ...orderFields, orderId });
-  return serializeOrder(doc.toObject() as OrderDocument);
+  return { order: serializeOrder(doc.toObject() as OrderDocument), reused: false };
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatus): Promise<Order> {
+export async function createOrder(input: unknown): Promise<Order> {
+  return (await createOrderWithMeta(input)).order;
+}
+
+export async function updateOrderStatus(id: string, status: OrderStatus | string): Promise<Order> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).updateOrderStatus(id, status);
+  }
   if (demoMode()) {
     const index = findDemoIndex(demoStore.orders, id);
     if (index < 0) throw notFound("Order");
-    demoStore.orders[index] = { ...demoStore.orders[index], status };
+    demoStore.orders[index] = { ...demoStore.orders[index], status: status as OrderStatus };
     return structuredClone(demoStore.orders[index]);
   }
   await connectToDatabase();
@@ -354,7 +394,25 @@ export async function updateOrderStatus(id: string, status: OrderStatus): Promis
   return serializeOrder(doc);
 }
 
+export async function updateOrderPaymentStatus(id: string, input: unknown): Promise<Order> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).updateOrderPaymentStatus(id, input);
+  }
+  const index = findDemoIndex(demoStore.orders, id);
+  if (index < 0) throw notFound("Order");
+  const obj = (input && typeof input === "object" ? input : {}) as { paymentStatus?: OrderPaymentStatus; paymentReference?: string | null };
+  demoStore.orders[index] = {
+    ...demoStore.orders[index],
+    paymentStatus: obj.paymentStatus ?? demoStore.orders[index].paymentStatus,
+    paymentReference: obj.paymentReference !== undefined ? obj.paymentReference : demoStore.orders[index].paymentReference,
+  };
+  return structuredClone(demoStore.orders[index]);
+}
+
 export async function listPayments(): Promise<Payment[]> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).listPayments();
+  }
   if (demoMode()) return structuredClone(demoStore.payments);
   await connectToDatabase();
   const docs = await PaymentModel.find().sort({ createdAt: -1 }).lean<PaymentDocument[]>();
@@ -363,6 +421,24 @@ export async function listPayments(): Promise<Payment[]> {
 
 export async function createManualPayment(input: unknown): Promise<Payment> {
   const fields = manualPaymentInputSchema.parse(input);
+  if (ordersDataSource() === "supabase") {
+    const updated = await updateOrderPaymentStatus(fields.orderId, {
+      paymentStatus: "manual_review",
+      paymentReference: fields.transactionId,
+    });
+    return {
+      id: updated.id,
+      orderId: updated.id,
+      orderNumber: updated.orderNumber,
+      customer: updated.customer,
+      method: updated.paymentMethod,
+      transactionId: updated.paymentReference ?? fields.transactionId,
+      amount: updated.total,
+      status: "Pending",
+      paymentStatus: "manual_review",
+      submittedAt: updated.createdAt,
+    };
+  }
   const payment: Payment = { ...fields, id: demoId("PAY"), status: "Pending", submittedAt: now() };
   if (demoMode()) {
     demoStore.payments.unshift(payment);
@@ -374,6 +450,19 @@ export async function createManualPayment(input: unknown): Promise<Payment> {
 }
 
 export async function recordCodPayment(order: Order): Promise<Payment> {
+  if (ordersDataSource() === "supabase") {
+    return {
+      id: order.id,
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      customer: order.customer,
+      method: "Cash on Delivery",
+      amount: order.total,
+      status: "COD",
+      paymentStatus: order.paymentStatus ?? "unpaid",
+      submittedAt: order.createdAt,
+    };
+  }
   const payment: Payment = {
     id: `COD-${order.id}`,
     orderId: order.id,
@@ -398,6 +487,9 @@ export async function recordCodPayment(order: Order): Promise<Payment> {
 }
 
 export async function reviewPayment(id: string, status: Extract<PaymentStatus, "Verified" | "Rejected">): Promise<Payment> {
+  if (ordersDataSource() === "supabase") {
+    return (await supabaseOrders()).reviewPayment(id, status);
+  }
   if (demoMode()) {
     const index = findDemoIndex(demoStore.payments, id);
     if (index < 0) throw notFound("Payment");
@@ -407,37 +499,6 @@ export async function reviewPayment(id: string, status: Extract<PaymentStatus, "
   await connectToDatabase();
   const doc = await PaymentModel.findOneAndUpdate({ paymentId: id }, { status }, { new: true, runValidators: true }).lean<PaymentDocument>();
   if (!doc) throw notFound("Payment");
-  return serializePayment(doc);
-}
-
-export async function recordGatewayPayment(input: {
-  order: Order;
-  transactionId: string;
-  amount: number;
-  status: Extract<PaymentStatus, "Pending" | "Verified" | "Rejected">;
-  gatewayPayload: unknown;
-}): Promise<Payment> {
-  const payment: Payment = {
-    id: `SSL-${input.transactionId}`,
-    orderId: input.order.id,
-    customer: input.order.customer,
-    method: "SSLCommerz Sandbox",
-    transactionId: input.transactionId,
-    amount: input.amount,
-    status: input.status,
-    submittedAt: now(),
-  };
-  if (demoMode()) {
-    demoStore.payments = [payment, ...demoStore.payments.filter(item => item.transactionId !== input.transactionId)];
-    return structuredClone(payment);
-  }
-  await connectToDatabase();
-  const doc = await PaymentModel.findOneAndUpdate(
-    { transactionId: input.transactionId },
-    { paymentId: payment.id, orderId: payment.orderId, customer: payment.customer, method: payment.method, transactionId: payment.transactionId, amount: payment.amount, status: payment.status, gatewayPayload: input.gatewayPayload },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-  ).lean<PaymentDocument>();
-  if (!doc) throw new Error("Gateway payment could not be recorded");
   return serializePayment(doc);
 }
 

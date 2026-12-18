@@ -1,21 +1,25 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "@/lib/api/route-helpers";
-import { calculateOrder, orderItemSchema, orderZones, paymentMethods } from "@/lib/operations";
+import { calculateOrder, deliveryFeeForZone, orderItemSchema, orderZones, paymentMethods } from "@/lib/operations";
 import type { CheckoutSession } from "@/types";
 
 const checkoutRequestSchema = z.object({
-  customer: z.string().trim().min(1),
-  phone: z.string().trim().min(10),
+  customer: z.string().trim().min(2),
+  phone: z.string().trim().min(7),
   email: z.email().optional(),
-  address: z.string().trim().min(3),
+  address: z.string().trim().min(5),
   zone: z.enum(orderZones),
   paymentMethod: z.enum(paymentMethods),
-  items: z.array(orderItemSchema.extend({ productId: z.string().optional() })).min(1).max(50),
-  deliveryCharge: z.number().min(0),
+  items: z.array(orderItemSchema.extend({ productId: z.string().optional(), variantId: z.string().optional() })).min(1).max(50),
+  deliveryCharge: z.number().min(0).optional(),
 });
 
-const tokenPayloadSchema = checkoutRequestSchema.extend({ checkoutId: z.string().uuid(), expiresAt: z.string().datetime() });
+const tokenPayloadSchema = checkoutRequestSchema.extend({
+  checkoutId: z.string().uuid(),
+  deliveryCharge: z.number().min(0),
+  expiresAt: z.string().datetime(),
+});
 const encoder = new TextEncoder();
 
 function signingSecret(): string {
@@ -29,7 +33,8 @@ const sign = (payload: string) => createHmac("sha256", signingSecret()).update(p
 
 export function createCheckoutToken(input: unknown, ttlMinutes = 60): { token: string; session: CheckoutSession } {
   const fields = checkoutRequestSchema.parse(input);
-  const totals = calculateOrder(fields.items, fields.deliveryCharge);
+  const deliveryCharge = deliveryFeeForZone(fields.zone);
+  const totals = calculateOrder(fields.items, deliveryCharge);
   const session: CheckoutSession = {
     checkoutId: randomUUID(),
     ...fields,
@@ -54,6 +59,7 @@ export function verifyCheckoutToken(token: string): CheckoutSession {
   }
   const fields = tokenPayloadSchema.parse(decoded);
   if (Date.parse(fields.expiresAt) <= Date.now()) throw new HttpError(410, "Checkout link has expired");
-  const totals = calculateOrder(fields.items, fields.deliveryCharge);
+  const deliveryCharge = deliveryFeeForZone(fields.zone);
+  const totals = calculateOrder(fields.items, deliveryCharge);
   return { ...fields, ...totals };
 }
