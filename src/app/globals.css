@@ -38,3 +38,11 @@ button { cursor: pointer; }
 
 .animate-fade-in { animation: fade-in 0.35s ease-out both; }
 .focus-ring:focus-visible { outline: 3px solid rgba(249, 115, 22, 0.3); outline-offset: 2px; }
+
+@media print {
+  aside, header, .no-print { display: none !important; }
+  body { background: #ffffff !important; }
+  main { padding: 0 !important; }
+  .lg\:pl-64 { padding-left: 0 !important; }
+  .invoice-sheet { box-shadow: none !important; border-color: #171717 !important; }
+}

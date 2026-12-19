@@ -57,6 +57,9 @@ export default function HomePage() {
             <Link href="/simulator" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">
               Chat demo
             </Link>
+            <Link href="/track" className="text-sm font-semibold text-[#57534E] transition hover:text-[#C2410C]">
+              Track order
+            </Link>
           </nav>
 
           <div className="flex items-center gap-2">
