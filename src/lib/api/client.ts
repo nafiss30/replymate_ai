@@ -1,6 +1,7 @@
 import { ZodError } from "zod";
 import { conversations, defaultWeather, orders, payments, policies, products } from "@/data/mock-data";
 import { deriveProductFields, policyInputSchema, productInputSchema, productStatus, type PolicyInput, type ProductInput } from "@/lib/catalog";
+import { computeOrderTotals, formatOrderTimestamp, generateNextOrderId, orderInputSchema, orderStatusUpdateSchema, type OrderInput } from "@/lib/orders";
 import type { SupportReplyResult, SupportRequest } from "@/lib/support/types";
 import type { Conversation, Order, OrderStatus, Payment, Policy, Product, WeatherRecommendation } from "@/types";
 
@@ -32,10 +33,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 const mock = async <T>(value: T): Promise<T> => new Promise(resolve => setTimeout(() => resolve(value), 250));
 
-// Demo-mode catalog writes go to this in-memory copy, so edits survive client-side navigation until reload.
-// The approval inbox's demo conversations live here too, so simulator escalations show up in /inbox.
+// Demo-mode writes go to this in-memory copy, so edits survive client-side navigation until reload.
+// Simulator escalations, draft orders, and order status updates live here too.
 // Note: the browser and the server each have their own copy.
-const demoStore = { products: structuredClone(products), policies: structuredClone(policies), conversations: structuredClone(conversations) };
+const demoStore = {
+  products: structuredClone(products),
+  policies: structuredClone(policies),
+  conversations: structuredClone(conversations),
+  orders: structuredClone(orders),
+};
 
 /** Runs a demo-mode write with the same validation and error shape the API routes use. */
 async function demoWrite<T>(write: () => T): Promise<T> {
@@ -48,7 +54,7 @@ async function demoWrite<T>(write: () => T): Promise<T> {
 }
 
 function demoFind<T extends { id: string }>(items: T[], id: string, what: string): number {
-  const index = items.findIndex(item => item.id === id);
+  const index = items.findIndex(item => item.id.toLowerCase() === id.toLowerCase());
   if (index === -1) throw new ApiError(`${what} not found`, 404);
   return index;
 }
@@ -60,6 +66,25 @@ function demoSaveProduct(id: string, input: ProductInput): Product {
 
 function demoSavePolicy(id: string, input: PolicyInput): Policy {
   return { ...policyInputSchema.parse(input), id, updatedAt: new Date().toISOString() };
+}
+
+function demoCreateOrder(input: OrderInput): Order {
+  const parsed = orderInputSchema.parse(input);
+  const id = (parsed.id ?? generateNextOrderId(demoStore.orders.map(item => item.id))).toUpperCase();
+  const totals = computeOrderTotals(parsed.items, parsed.zone);
+  return {
+    id,
+    customer: parsed.customer,
+    phone: parsed.phone,
+    address: parsed.address,
+    zone: parsed.zone,
+    paymentMethod: parsed.paymentMethod,
+    status: parsed.status,
+    items: parsed.items,
+    ...totals,
+    createdAt: parsed.createdAt || formatOrderTimestamp(),
+    conversationId: parsed.conversationId,
+  };
 }
 
 export const api = {
@@ -102,8 +127,32 @@ export const api = {
     reply: (payload: SupportRequest): Promise<SupportReplyResult> => request("/api/support/reply", { method: "POST", body: JSON.stringify(payload) }),
   },
   orders: {
-    list: (): Promise<Order[]> => demoMode ? mock(orders) : request("/api/orders"),
-    updateStatus: (id: string, status: OrderStatus): Promise<Order> => request(`/api/orders/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
+    list: (): Promise<Order[]> => demoMode ? mock([...demoStore.orders]) : request("/api/orders"),
+    get: (id: string): Promise<Order> => demoMode
+      ? demoWrite(() => demoStore.orders[demoFind(demoStore.orders, id, "Order")])
+      : request(`/api/orders/${encodeURIComponent(id)}`),
+    track: (query: string): Promise<Order[]> => demoMode
+      ? demoWrite(() => {
+        const cleaned = query.trim();
+        if (!cleaned) return [];
+        const normalized = cleaned.replace(/\s+/g, "").toLowerCase();
+        const digits = cleaned.replace(/\D/g, "");
+        return demoStore.orders.filter(item =>
+          item.id.toLowerCase() === normalized || (digits.length >= 6 && item.phone.replace(/\D/g, "").includes(digits.slice(-8))),
+        );
+      })
+      : request(`/api/orders?track=${encodeURIComponent(query.trim())}`),
+    create: (payload: OrderInput): Promise<Order> => demoMode
+      ? demoWrite(() => { const order = demoCreateOrder(payload); demoStore.orders.unshift(order); return order; })
+      : request("/api/orders", { method: "POST", body: JSON.stringify(payload) }),
+    updateStatus: (id: string, status: OrderStatus): Promise<Order> => demoMode
+      ? demoWrite(() => {
+        const parsed = orderStatusUpdateSchema.parse({ status });
+        const index = demoFind(demoStore.orders, id, "Order");
+        demoStore.orders[index] = { ...demoStore.orders[index], status: parsed.status };
+        return demoStore.orders[index];
+      })
+      : request(`/api/orders/${encodeURIComponent(id)}/status`, { method: "PATCH", body: JSON.stringify({ status }) }),
   },
   payments: {
     list: (): Promise<Payment[]> => demoMode ? mock(payments) : request("/api/payments/manual"),
