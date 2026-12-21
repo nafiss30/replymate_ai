@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { demoMode } from "@/lib/data/demo-store";
-import { listPolicies, listProducts, productsDataSource } from "@/lib/data/catalog-repository";
+import { listPolicies, listProducts, productsDataSource, type OwnerRepoContext } from "@/lib/data/catalog-repository";
 import { listOrders } from "@/lib/data/operations-repository";
 import { activeCatalogProducts, lookupFacts, type FactLookup, type ShopData } from "./facts";
 import { generateJson as defaultGenerateJson, LlmError, llmConfigured, type GenerateJsonOptions } from "./llm";
@@ -95,12 +95,12 @@ export interface SupportPipelineDeps {
   isDemoMode?: () => boolean;
 }
 
-/** Loads verified products, product variants, and shop policies from Supabase (fallback only when unconfigured). */
-async function defaultLoadShopData(): Promise<ShopData> {
+/** Loads verified products, product variants, and shop policies scoped to the authenticated owner's shop via RLS. */
+async function defaultLoadShopData(ownerCtx?: OwnerRepoContext): Promise<ShopData> {
   const [products, policies, orders] = await Promise.allSettled([
-    listProducts(),
-    listPolicies(),
-    productsDataSource() === "supabase" ? Promise.resolve([]) : listOrders(),
+    listProducts({}, ownerCtx),
+    listPolicies(ownerCtx),
+    productsDataSource(ownerCtx) === "supabase" ? Promise.resolve([]) : listOrders(ownerCtx),
   ]);
   const value = <T,>(result: PromiseSettledResult<T>) => {
     if (result.status === "fulfilled") return result.value;
@@ -189,9 +189,9 @@ function reviewReasons(message: string, analysis: MessageAnalysis, lookup: FactL
 
 export async function runSupportPipeline(
   { message, history = [] }: SupportRequest,
-  deps: SupportPipelineDeps = {},
+  deps: SupportPipelineDeps & { ownerCtx?: OwnerRepoContext } = {},
 ): Promise<SupportReplyResult> {
-  const loadShopData = deps.loadShopData ?? defaultLoadShopData;
+  const loadShopData = deps.loadShopData ?? (() => defaultLoadShopData(deps.ownerCtx));
   const generateJson = deps.generateJson ?? defaultGenerateJson;
   const isLlmEnabled = deps.llmEnabled ?? llmConfigured;
   const isDemoMode = deps.isDemoMode ?? demoMode;
@@ -294,6 +294,6 @@ export async function runSupportPipeline(
   };
 }
 
-export async function handleCustomerMessage(request: SupportRequest): Promise<SupportReplyResult> {
-  return runSupportPipeline(request);
+export async function handleCustomerMessage(request: SupportRequest, ownerCtx?: OwnerRepoContext): Promise<SupportReplyResult> {
+  return runSupportPipeline(request, { ownerCtx });
 }

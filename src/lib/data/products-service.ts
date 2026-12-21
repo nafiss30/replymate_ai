@@ -9,7 +9,6 @@ import {
   variantUpdateSchema,
 } from "@/lib/catalog";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
-import { validateDemoShopId } from "@/lib/supabase/validation";
 import type { Product, ProductCatalogStatus, ProductVariant } from "@/types";
 
 export interface ProductRow {
@@ -99,6 +98,9 @@ function mapSupabaseError(error: SupabaseErrorLike, context: string): never {
   }
   if (error.code === "23503") {
     throw new HttpError(409, "This record is referenced by an existing order and cannot be removed.");
+  }
+  if (error.code === "42501") {
+    throw new HttpError(403, "You do not have permission to access this shop's catalog.");
   }
   console.error("[supabase:products] query failed", { context, code: error.code || "unknown" });
   throw new HttpError(503, "Product catalog database is temporarily unavailable.");
@@ -198,7 +200,7 @@ export function serializeProductRow(row: ProductRow, variantRows: ProductVariant
 }
 
 export function createProductRepository(client: SupabaseTableClient, rawShopId: string) {
-  const shopId = validateDemoShopId(rawShopId);
+  const shopId = assertUuid(rawShopId, "shop");
 
   async function fetchProductRow(id: string): Promise<ProductRow> {
     const productId = assertUuid(id, "product");

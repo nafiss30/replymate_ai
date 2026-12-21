@@ -1,7 +1,7 @@
 import { HttpError, readJson } from "@/lib/api/route-helpers";
 import { withOwner } from "@/lib/api/owner-route";
 import { productCatalogStatuses } from "@/lib/catalog";
-import { createProduct, listProducts, productsDataSource } from "@/lib/data/catalog-repository";
+import { createProduct, listProducts, productsDataSource, type OwnerRepoContext } from "@/lib/data/catalog-repository";
 import type { ProductCatalogStatus } from "@/types";
 
 function parseListOptions(request: Request): { includeArchived?: boolean; status?: ProductCatalogStatus } {
@@ -17,23 +17,23 @@ function parseListOptions(request: Request): { includeArchived?: boolean; status
   throw new HttpError(400, "Invalid status filter. Use active, inactive, archived, or all.");
 }
 
-function responseHeaders(): HeadersInit {
+function responseHeaders(ctx: OwnerRepoContext): HeadersInit {
   return {
     "Cache-Control": "no-store",
-    "X-ReplyMate-Data-Source": productsDataSource(),
+    "X-ReplyMate-Data-Source": productsDataSource(ctx),
   };
 }
 
 export async function GET(request: Request) {
-  return withOwner(request, async () => {
+  return withOwner(request, async ctx => {
     const options = parseListOptions(request);
-    return Response.json(await listProducts(options), { headers: responseHeaders() });
+    return Response.json(await listProducts(options, ctx), { headers: responseHeaders(ctx) });
   });
 }
 
 export async function POST(request: Request) {
-  return withOwner(request, async () => {
-    const created = await createProduct(await readJson(request));
-    return Response.json(created, { status: 201, headers: responseHeaders() });
+  return withOwner(request, async ctx => {
+    const created = await createProduct(await readJson(request), ctx);
+    return Response.json(created, { status: 201, headers: responseHeaders(ctx) });
   });
 }

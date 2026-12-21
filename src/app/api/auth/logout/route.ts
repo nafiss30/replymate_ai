@@ -1,8 +1,11 @@
 import { NextResponse } from "next/server";
-import { SESSION_COOKIE } from "@/lib/auth";
+import { withErrorHandling } from "@/lib/api/route-helpers";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export async function POST() {
-  const response = NextResponse.json({ signedOut: true });
-  response.cookies.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
-  return response;
+  return withErrorHandling(async () => {
+    const supabase = await createServerSupabaseClient();
+    await supabase.auth.signOut();
+    return NextResponse.json({ signedOut: true }, { headers: { "Cache-Control": "no-store" } });
+  });
 }

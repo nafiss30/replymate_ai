@@ -3,7 +3,6 @@ import { isValidUuid } from "@/lib/catalog";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
 import type { SupabaseErrorLike, SupabaseTableClient } from "@/lib/data/products-service";
 import { intentLabels, type Fact, type SupportReplyResult } from "@/lib/support/types";
-import { validateDemoShopId } from "@/lib/supabase/validation";
 import type {
   AiApproval,
   AiEngine,
@@ -138,6 +137,9 @@ function mapSupabaseConversationError(error: SupabaseErrorLike, context: string)
   if (error.code === "42703") {
     console.error("[supabase:conversations] missing Phase 3 columns", { context, code: error.code });
     throw new HttpError(503, "Database migration 0003_conversations_ai_metadata.sql must be applied in Supabase SQL Editor.");
+  }
+  if (error.code === "42501") {
+    throw new HttpError(403, "You do not have permission to access this shop's conversations.");
   }
   console.error("[supabase:conversations] query failed", { context, code: error.code || "unknown" });
   throw new HttpError(503, "Conversation service is temporarily unavailable.");
@@ -371,7 +373,7 @@ export function serializeConversationRow(
 }
 
 export function createConversationRepository(client: SupabaseTableClient, rawShopId: string) {
-  const shopId = validateDemoShopId(rawShopId);
+  const shopId = assertUuid(rawShopId, "shop");
 
   async function fetchConversationRow(id: string): Promise<ConversationRow> {
     const conversationId = assertUuid(id, "conversation");

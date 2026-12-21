@@ -5,13 +5,13 @@ import { productsDataSource, updateProductVariantStock } from "@/lib/data/catalo
 type Context = { params: Promise<{ id: string; variantId: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
-  return withOwner(request, async () => {
+  return withOwner(request, async ctx => {
     const { id, variantId } = await params;
-    const updated = await updateProductVariantStock(id, variantId, await readJson(request));
+    const updated = await updateProductVariantStock(id, variantId, await readJson(request), ctx);
     return Response.json(updated, {
       headers: {
         "Cache-Control": "no-store",
-        "X-ReplyMate-Data-Source": productsDataSource(),
+        "X-ReplyMate-Data-Source": productsDataSource(ctx),
       },
     });
   });

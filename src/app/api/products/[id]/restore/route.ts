@@ -4,12 +4,12 @@ import { productsDataSource, restoreProduct } from "@/lib/data/catalog-repositor
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
-  return withOwner(request, async () => {
-    const restored = await restoreProduct((await params).id);
+  return withOwner(request, async ctx => {
+    const restored = await restoreProduct((await params).id, ctx);
     return Response.json(restored, {
       headers: {
         "Cache-Control": "no-store",
-        "X-ReplyMate-Data-Source": productsDataSource(),
+        "X-ReplyMate-Data-Source": productsDataSource(ctx),
       },
     });
   });

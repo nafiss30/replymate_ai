@@ -6,7 +6,7 @@ import type { ApprovalDecision } from "@/types";
 const DECISIONS: readonly ApprovalDecision[] = ["pending", "approved", "rejected"];
 
 export async function GET(request: Request) {
-  return withOwner(request, async () => {
+  return withOwner(request, async ctx => {
     const { searchParams } = new URL(request.url);
     const rawDecision = searchParams.get("decision");
     const conversationId = searchParams.get("conversationId") ?? undefined;
@@ -17,11 +17,11 @@ export async function GET(request: Request) {
       }
       decision = rawDecision as ApprovalDecision;
     }
-    const items = await listApprovals({ decision, conversationId });
+    const items = await listApprovals({ decision, conversationId }, ctx);
     return Response.json(items, {
       headers: {
         "Cache-Control": "no-store",
-        "X-ReplyMate-Data-Source": conversationsDataSource(),
+        "X-ReplyMate-Data-Source": conversationsDataSource(ctx),
       },
     });
   });

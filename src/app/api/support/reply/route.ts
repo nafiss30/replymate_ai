@@ -10,16 +10,16 @@ import { handleCustomerMessage } from "@/lib/support/pipeline";
 import { supportRequestSchema } from "@/lib/support/types";
 
 // POST { message, history?, conversationId?, persist?, customerName?, channel?, clientRequestId? } → SupportReplyResult.
-// GEMINI_API_KEY and SUPABASE_SECRET_KEY are read only on the server.
+// Uses the authenticated owner's RLS-scoped Supabase client; never trusts browser shop_id.
 export async function POST(request: Request) {
-  return withOwner(request, async () => {
+  return withOwner(request, async ctx => {
     const raw = await readJson(request);
     if (raw && typeof raw === "object" && !Array.isArray(raw)) {
       delete (raw as Record<string, unknown>).shop_id;
       delete (raw as Record<string, unknown>).shopId;
     }
     const input = supportRequestSchema.parse(raw);
-    const dataSource = conversationsDataSource();
+    const dataSource = conversationsDataSource(ctx);
     const shouldPersist = Boolean(input.persist || input.conversationId);
 
     let conversationId = input.conversationId;
@@ -27,27 +27,32 @@ export async function POST(request: Request) {
 
     if (shouldPersist) {
       if (!conversationId) {
-        const created = await createConversation({
-          channel: input.channel ?? "manual",
-          customerName: input.customerName ?? "Simulator customer",
-        });
+        const created = await createConversation(
+          {
+            channel: input.channel ?? "manual",
+            customerName: input.customerName ?? "Simulator customer",
+          },
+          ctx,
+        );
         conversationId = created.id;
         history = [];
       } else {
-        // Strictly isolate conversation context by loading history only from this shop's conversation.
-        history = await getRecentConversationHistory(conversationId, 6);
+        history = await getRecentConversationHistory(conversationId, 6, ctx);
       }
     }
 
-    const result = await handleCustomerMessage({ message: input.message, history });
+    const result = await handleCustomerMessage({ message: input.message, history }, ctx);
 
     if (shouldPersist && conversationId) {
-      const saved = await recordAiConversationTurn({
-        conversationId,
-        customerBody: input.message,
-        result,
-        clientRequestId: input.clientRequestId,
-      });
+      const saved = await recordAiConversationTurn(
+        {
+          conversationId,
+          customerBody: input.message,
+          result,
+          clientRequestId: input.clientRequestId,
+        },
+        ctx,
+      );
       return Response.json(
         {
           ...result,

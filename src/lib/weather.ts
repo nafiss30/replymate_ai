@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { listProducts } from "@/lib/data/catalog-repository";
+import { listProducts, type OwnerRepoContext } from "@/lib/data/catalog-repository";
 import { HttpError } from "@/lib/api/route-helpers";
 import type { Product, WeatherRecommendation } from "@/types";
 
@@ -45,7 +45,7 @@ async function fetchJson<T>(url: URL): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export async function recommendForCity(rawCity: unknown): Promise<WeatherRecommendation> {
+export async function recommendForCity(rawCity: unknown, ownerCtx?: OwnerRepoContext): Promise<WeatherRecommendation> {
   const city = citySchema.parse(rawCity);
   const geocodeUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
   geocodeUrl.search = new URLSearchParams({ name: city, count: "1", language: "en", format: "json" }).toString();
@@ -64,7 +64,7 @@ export async function recommendForCity(rawCity: unknown): Promise<WeatherRecomme
   const feelsLike = Math.round(forecast.current?.apparent_temperature ?? temperature);
   const chanceOfRain = Math.round(Math.max(0, ...(forecast.hourly?.precipitation_probability ?? [0])));
   const tags = weatherTags(temperature, chanceOfRain);
-  const products = await listProducts();
+  const products = await listProducts({}, ownerCtx);
   const productIds = products
     .map(product => ({ id: product.id, score: scoreProduct(product, tags) }))
     .filter(item => item.score > 0)

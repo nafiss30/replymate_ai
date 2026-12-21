@@ -1,47 +1,50 @@
-import { connectToDatabase } from "@/lib/db/mongodb";
-import { demoId, demoMode, demoStore, findDemoIndex } from "@/lib/data/demo-store";
+import { demoId, demoStore, findDemoIndex } from "@/lib/data/demo-store";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
-import { productsDataSource, type ProductsDataSource } from "@/lib/data/catalog-repository";
+import { productsDataSource, type OwnerRepoContext, type ProductsDataSource } from "@/lib/data/catalog-repository";
 import { calculateOrder, conversationInputSchema, conversationUpdateSchema, deliveryFeeForZone, manualPaymentInputSchema, orderInputSchema } from "@/lib/operations";
 import type { SupportReplyResult } from "@/lib/support/types";
-import { ConversationModel, serializeConversation, type ConversationDocument } from "@/models/conversation";
-import { OrderModel, serializeOrder, type OrderDocument } from "@/models/order";
-import { PaymentModel, serializePayment, type PaymentDocument } from "@/models/payment";
-import type { AiApproval, AnalyticsOverview, ApprovalDecision, Conversation, Message, Order, OrderPaymentStatus, OrderStatus, Payment, PaymentStatus } from "@/types";
+import type {
+  AiApproval,
+  AnalyticsOverview,
+  ApprovalDecision,
+  Conversation,
+  Message,
+  Order,
+  OrderPaymentStatus,
+  OrderStatus,
+  Payment,
+  PaymentStatus,
+} from "@/types";
 
 const now = () => new Date().toISOString();
 
-export function conversationsDataSource(): ProductsDataSource {
-  return productsDataSource();
+export function conversationsDataSource(ownerCtx?: OwnerRepoContext): ProductsDataSource {
+  return productsDataSource(ownerCtx);
 }
 
-export function ordersDataSource(): ProductsDataSource {
-  return productsDataSource();
+export function ordersDataSource(ownerCtx?: OwnerRepoContext): ProductsDataSource {
+  return productsDataSource(ownerCtx);
 }
 
-async function supabaseConversations() {
-  const { getSupabaseConversationRepository } = await import("@/lib/data/supabase-conversations");
-  return getSupabaseConversationRepository();
+async function userConversationsRepo(ownerCtx?: OwnerRepoContext) {
+  if (!ownerCtx) {
+    throw new HttpError(401, "Authentication required");
+  }
+  const { getUserConversationRepository } = await import("@/lib/data/supabase-conversations");
+  return getUserConversationRepository(ownerCtx);
 }
 
-async function supabaseOrders() {
-  const { getSupabaseOrderRepository } = await import("@/lib/data/supabase-orders");
-  return getSupabaseOrderRepository();
+async function userOrdersRepo(ownerCtx?: OwnerRepoContext) {
+  if (!ownerCtx) {
+    throw new HttpError(401, "Authentication required");
+  }
+  const { getUserOrderRepository } = await import("@/lib/data/supabase-orders");
+  return getUserOrderRepository(ownerCtx);
 }
 
-function conversationDocument(conversation: Conversation) {
-  return {
-    conversationId: conversation.id, customer: conversation.customer, channel: conversation.channel,
-    preview: conversation.preview, intent: conversation.intent, sentiment: conversation.sentiment,
-    confidence: conversation.confidence, aiDraft: conversation.aiDraft, status: conversation.status,
-    unread: conversation.unread, priority: conversation.priority, reviewReasons: conversation.reviewReasons,
-    messages: conversation.messages,
-  };
-}
-
-export async function createConversation(input: unknown = {}): Promise<Conversation> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).createConversation(input);
+export async function createConversation(input: unknown = {}, ownerCtx?: OwnerRepoContext): Promise<Conversation> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).createConversation(input);
   }
   const obj = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   const customerName = typeof obj.customerName === "string" && obj.customerName.trim() ? obj.customerName.trim() : "Simulator customer";
@@ -65,41 +68,36 @@ export async function createConversation(input: unknown = {}): Promise<Conversat
   return structuredClone(conversation);
 }
 
-export async function listConversations(): Promise<Conversation[]> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).listConversations();
+export async function listConversations(ownerCtx?: OwnerRepoContext): Promise<Conversation[]> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).listConversations();
   }
-  if (demoMode()) return structuredClone(demoStore.conversations);
-  await connectToDatabase();
-  const docs = await ConversationModel.find().sort({ updatedAt: -1 }).lean<ConversationDocument[]>();
-  return docs.map(serializeConversation);
+  return structuredClone(demoStore.conversations);
 }
 
-export async function getConversation(id: string): Promise<Conversation> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).getConversation(id);
+export async function getConversation(id: string, ownerCtx?: OwnerRepoContext): Promise<Conversation> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).getConversation(id);
   }
-  if (demoMode()) {
-    const conversation = demoStore.conversations.find(item => item.id === id);
-    if (!conversation) throw notFound("Conversation");
-    return structuredClone(conversation);
-  }
-  await connectToDatabase();
-  const doc = await ConversationModel.findOne({ conversationId: id }).lean<ConversationDocument>();
-  if (!doc) throw notFound("Conversation");
-  return serializeConversation(doc);
+  const conversation = demoStore.conversations.find(item => item.id === id);
+  if (!conversation) throw notFound("Conversation");
+  return structuredClone(conversation);
 }
 
-export async function listConversationMessages(conversationId: string): Promise<Message[]> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).listMessages(conversationId);
+export async function listConversationMessages(conversationId: string, ownerCtx?: OwnerRepoContext): Promise<Message[]> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).listMessages(conversationId);
   }
   return (await getConversation(conversationId)).messages;
 }
 
-export async function createConversationMessage(conversationId: string, input: unknown): Promise<{ message: Message; duplicate: boolean }> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).createMessage(conversationId, input);
+export async function createConversationMessage(
+  conversationId: string,
+  input: unknown,
+  ownerCtx?: OwnerRepoContext,
+): Promise<{ message: Message; duplicate: boolean }> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).createMessage(conversationId, input);
   }
   const index = findDemoIndex(demoStore.conversations, conversationId);
   if (index < 0) throw notFound("Conversation");
@@ -120,9 +118,13 @@ export async function createConversationMessage(conversationId: string, input: u
   return { message: structuredClone(message), duplicate: false };
 }
 
-export async function getRecentConversationHistory(conversationId: string, limit = 6): Promise<Array<{ sender: "customer" | "shop"; body: string }>> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).getRecentHistory(conversationId, limit);
+export async function getRecentConversationHistory(
+  conversationId: string,
+  limit = 6,
+  ownerCtx?: OwnerRepoContext,
+): Promise<Array<{ sender: "customer" | "shop"; body: string }>> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).getRecentHistory(conversationId, limit);
   }
   const conv = await getConversation(conversationId);
   return conv.messages
@@ -131,20 +133,23 @@ export async function getRecentConversationHistory(conversationId: string, limit
     .map(msg => ({ sender: msg.sender === "customer" ? "customer" : "shop", body: msg.body }));
 }
 
-export async function recordAiConversationTurn(params: {
-  conversationId: string;
-  customerBody: string;
-  result: SupportReplyResult;
-  clientRequestId?: string;
-}): Promise<{
+export async function recordAiConversationTurn(
+  params: {
+    conversationId: string;
+    customerBody: string;
+    result: SupportReplyResult;
+    clientRequestId?: string;
+  },
+  ownerCtx?: OwnerRepoContext,
+): Promise<{
   conversationId: string;
   customerMessageId: string;
   aiMessageId?: string;
   approvalId?: string;
   duplicate: boolean;
 }> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).recordAiTurn(params);
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).recordAiTurn(params);
   }
   const index = findDemoIndex(demoStore.conversations, params.conversationId);
   if (index < 0) throw notFound("Conversation");
@@ -189,9 +194,13 @@ export async function recordAiConversationTurn(params: {
   return { conversationId: conv.id, customerMessageId, approvalId, duplicate: false };
 }
 
-export async function sendOwnerConversationReply(conversationId: string, body: string): Promise<Conversation> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).sendOwnerReply(conversationId, body);
+export async function sendOwnerConversationReply(
+  conversationId: string,
+  body: string,
+  ownerCtx?: OwnerRepoContext,
+): Promise<Conversation> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).sendOwnerReply(conversationId, body);
   }
   const conv = await getConversation(conversationId);
   return updateConversation(conversationId, {
@@ -205,9 +214,12 @@ export async function sendOwnerConversationReply(conversationId: string, body: s
   });
 }
 
-export async function listApprovals(options: { decision?: ApprovalDecision; conversationId?: string } = {}): Promise<AiApproval[]> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).listApprovals(options);
+export async function listApprovals(
+  options: { decision?: ApprovalDecision; conversationId?: string } = {},
+  ownerCtx?: OwnerRepoContext,
+): Promise<AiApproval[]> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).listApprovals(options);
   }
   const all = demoStore.conversations.flatMap(conv => conv.approvals ?? []);
   return structuredClone(
@@ -221,9 +233,10 @@ export async function listApprovals(options: { decision?: ApprovalDecision; conv
 export async function approveAiDraft(
   approvalId: string,
   input: unknown = {},
+  ownerCtx?: OwnerRepoContext,
 ): Promise<{ approval: AiApproval; message: Message; conversation: Conversation }> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).approveDraft(approvalId, input);
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).approveDraft(approvalId, input);
   }
   for (const conv of demoStore.conversations) {
     const approval = conv.approvals?.find(item => item.id === approvalId);
@@ -251,9 +264,12 @@ export async function approveAiDraft(
   throw notFound("Approval draft");
 }
 
-export async function rejectAiDraft(approvalId: string): Promise<{ approval: AiApproval; conversation: Conversation }> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).rejectDraft(approvalId);
+export async function rejectAiDraft(
+  approvalId: string,
+  ownerCtx?: OwnerRepoContext,
+): Promise<{ approval: AiApproval; conversation: Conversation }> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).rejectDraft(approvalId);
   }
   for (const conv of demoStore.conversations) {
     const approval = conv.approvals?.find(item => item.id === approvalId);
@@ -268,68 +284,41 @@ export async function rejectAiDraft(approvalId: string): Promise<{ approval: AiA
   throw notFound("Approval draft");
 }
 
-export async function upsertConversation(input: Conversation): Promise<Conversation> {
-  if (conversationsDataSource() === "supabase") {
-    // Legacy client upsert route: prefer POST /api/support/reply with conversationId or POST /api/conversations.
-    const created = await createConversation({ channel: input.channel, customerName: input.customer?.name || "Simulator customer" });
-    return created;
+export async function upsertConversation(input: Conversation, ownerCtx?: OwnerRepoContext): Promise<Conversation> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return createConversation({ channel: input.channel, customerName: input.customer?.name || "Simulator customer" }, ownerCtx);
   }
   const conversation = conversationInputSchema.parse(input) as Conversation;
-  if (demoMode()) {
-    demoStore.conversations = [conversation, ...demoStore.conversations.filter(item => item.id !== conversation.id)];
-    return structuredClone(conversation);
-  }
-  await connectToDatabase();
-  const doc = await ConversationModel.findOneAndUpdate(
-    { conversationId: conversation.id },
-    conversationDocument(conversation),
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-  ).lean<ConversationDocument>();
-  if (!doc) throw new Error("Conversation could not be saved");
-  return serializeConversation(doc);
+  demoStore.conversations = [conversation, ...demoStore.conversations.filter(item => item.id !== conversation.id)];
+  return structuredClone(conversation);
 }
 
-export async function updateConversation(id: string, input: Partial<Conversation>): Promise<Conversation> {
-  if (conversationsDataSource() === "supabase") {
-    return (await supabaseConversations()).updateConversation(id, input);
+export async function updateConversation(id: string, input: Partial<Conversation>, ownerCtx?: OwnerRepoContext): Promise<Conversation> {
+  if (conversationsDataSource(ownerCtx) === "supabase") {
+    return (await userConversationsRepo(ownerCtx)).updateConversation(id, input);
   }
   const changes = conversationUpdateSchema.parse(input);
-  if (demoMode()) {
-    const index = findDemoIndex(demoStore.conversations, id);
-    if (index < 0) throw notFound("Conversation");
-    const updated = { ...demoStore.conversations[index], ...changes, updatedAt: now() } as Conversation;
-    demoStore.conversations[index] = updated;
-    return structuredClone(updated);
-  }
-  await connectToDatabase();
-  const doc = await ConversationModel.findOneAndUpdate({ conversationId: id }, changes, { new: true, runValidators: true }).lean<ConversationDocument>();
-  if (!doc) throw notFound("Conversation");
-  return serializeConversation(doc);
+  const index = findDemoIndex(demoStore.conversations, id);
+  if (index < 0) throw notFound("Conversation");
+  const updated = { ...demoStore.conversations[index], ...changes, updatedAt: now() } as Conversation;
+  demoStore.conversations[index] = updated;
+  return structuredClone(updated);
 }
 
-export async function listOrders(): Promise<Order[]> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).listOrders();
+export async function listOrders(ownerCtx?: OwnerRepoContext): Promise<Order[]> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).listOrders();
   }
-  if (demoMode()) return structuredClone(demoStore.orders);
-  await connectToDatabase();
-  const docs = await OrderModel.find().sort({ createdAt: -1 }).lean<OrderDocument[]>();
-  return docs.map(serializeOrder);
+  return structuredClone(demoStore.orders);
 }
 
-export async function getOrder(id: string): Promise<Order> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).getOrder(id);
+export async function getOrder(id: string, ownerCtx?: OwnerRepoContext): Promise<Order> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).getOrder(id);
   }
-  if (demoMode()) {
-    const order = demoStore.orders.find(item => item.id === id);
-    if (!order) throw notFound("Order");
-    return structuredClone(order);
-  }
-  await connectToDatabase();
-  const doc = await OrderModel.findOne({ orderId: id }).lean<OrderDocument>();
-  if (!doc) throw notFound("Order");
-  return serializeOrder(doc);
+  const order = demoStore.orders.find(item => item.id === id);
+  if (!order) throw notFound("Order");
+  return structuredClone(order);
 }
 
 function nextOrderId(): string {
@@ -337,14 +326,17 @@ function nextOrderId(): string {
   return `RM-${largest + 1}`;
 }
 
-export async function createOrderWithMeta(input: unknown): Promise<{ order: Order; reused: boolean }> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).createOrder(input);
+export async function createOrderWithMeta(
+  input: unknown,
+  ownerCtx?: OwnerRepoContext,
+): Promise<{ order: Order; reused: boolean }> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).createOrder(input);
   }
   const fields = orderInputSchema.parse(input);
   const deliveryCharge = deliveryFeeForZone(fields.zone);
   const totals = calculateOrder(fields.items, deliveryCharge);
-  const orderId = demoMode() ? nextOrderId() : `RM-${Date.now().toString().slice(-8)}`;
+  const orderId = nextOrderId();
   const paymentStatus: OrderPaymentStatus = fields.paymentMethod === "Cash on Delivery"
     ? "unpaid"
     : fields.paymentReference
@@ -360,43 +352,44 @@ export async function createOrderWithMeta(input: unknown): Promise<{ order: Orde
     status: "Pending",
     createdAt: now(),
   };
-  if (demoMode()) {
-    demoStore.orders.unshift(order);
-    return { order: structuredClone(order), reused: false };
-  }
-  await connectToDatabase();
-  const orderFields = {
-    customer: order.customer, phone: order.phone, address: order.address, zone: order.zone,
-    paymentMethod: order.paymentMethod, status: order.status, items: order.items, subtotal: order.subtotal,
-    deliveryCharge: order.deliveryCharge, total: order.total, conversationId: order.conversationId,
-  };
-  const doc = await OrderModel.create({ ...orderFields, orderId });
-  return { order: serializeOrder(doc.toObject() as OrderDocument), reused: false };
+  demoStore.orders.unshift(order);
+  return { order: structuredClone(order), reused: false };
 }
 
-export async function createOrder(input: unknown): Promise<Order> {
-  return (await createOrderWithMeta(input)).order;
+/** Public customer checkout confirmation scoped strictly to the HMAC-signed shopId. */
+export async function createOrderForVerifiedCheckout(
+  signedShopId: string,
+  input: unknown,
+): Promise<{ order: Order; reused: boolean }> {
+  const { getVerifiedCheckoutOrderRepository } = await import("@/lib/data/supabase-orders");
+  return getVerifiedCheckoutOrderRepository(signedShopId).createOrder(input);
 }
 
-export async function updateOrderStatus(id: string, status: OrderStatus | string): Promise<Order> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).updateOrderStatus(id, status);
-  }
-  if (demoMode()) {
-    const index = findDemoIndex(demoStore.orders, id);
-    if (index < 0) throw notFound("Order");
-    demoStore.orders[index] = { ...demoStore.orders[index], status: status as OrderStatus };
-    return structuredClone(demoStore.orders[index]);
-  }
-  await connectToDatabase();
-  const doc = await OrderModel.findOneAndUpdate({ orderId: id }, { status }, { new: true, runValidators: true }).lean<OrderDocument>();
-  if (!doc) throw notFound("Order");
-  return serializeOrder(doc);
+export async function createOrder(input: unknown, ownerCtx?: OwnerRepoContext): Promise<Order> {
+  return (await createOrderWithMeta(input, ownerCtx)).order;
 }
 
-export async function updateOrderPaymentStatus(id: string, input: unknown): Promise<Order> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).updateOrderPaymentStatus(id, input);
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus | string,
+  ownerCtx?: OwnerRepoContext,
+): Promise<Order> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).updateOrderStatus(id, status);
+  }
+  const index = findDemoIndex(demoStore.orders, id);
+  if (index < 0) throw notFound("Order");
+  demoStore.orders[index] = { ...demoStore.orders[index], status: status as OrderStatus };
+  return structuredClone(demoStore.orders[index]);
+}
+
+export async function updateOrderPaymentStatus(
+  id: string,
+  input: unknown,
+  ownerCtx?: OwnerRepoContext,
+): Promise<Order> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).updateOrderPaymentStatus(id, input);
   }
   const index = findDemoIndex(demoStore.orders, id);
   if (index < 0) throw notFound("Order");
@@ -409,23 +402,21 @@ export async function updateOrderPaymentStatus(id: string, input: unknown): Prom
   return structuredClone(demoStore.orders[index]);
 }
 
-export async function listPayments(): Promise<Payment[]> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).listPayments();
+export async function listPayments(ownerCtx?: OwnerRepoContext): Promise<Payment[]> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).listPayments();
   }
-  if (demoMode()) return structuredClone(demoStore.payments);
-  await connectToDatabase();
-  const docs = await PaymentModel.find().sort({ createdAt: -1 }).lean<PaymentDocument[]>();
-  return docs.map(serializePayment);
+  return structuredClone(demoStore.payments);
 }
 
-export async function createManualPayment(input: unknown): Promise<Payment> {
+export async function createManualPayment(input: unknown, ownerCtx?: OwnerRepoContext): Promise<Payment> {
   const fields = manualPaymentInputSchema.parse(input);
-  if (ordersDataSource() === "supabase") {
-    const updated = await updateOrderPaymentStatus(fields.orderId, {
-      paymentStatus: "manual_review",
-      paymentReference: fields.transactionId,
-    });
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    const updated = await updateOrderPaymentStatus(
+      fields.orderId,
+      { paymentStatus: "manual_review", paymentReference: fields.transactionId },
+      ownerCtx,
+    );
     return {
       id: updated.id,
       orderId: updated.id,
@@ -440,70 +431,26 @@ export async function createManualPayment(input: unknown): Promise<Payment> {
     };
   }
   const payment: Payment = { ...fields, id: demoId("PAY"), status: "Pending", submittedAt: now() };
-  if (demoMode()) {
-    demoStore.payments.unshift(payment);
-    return structuredClone(payment);
-  }
-  await connectToDatabase();
-  const doc = await PaymentModel.create({ ...fields, paymentId: payment.id, status: payment.status });
-  return serializePayment(doc.toObject() as PaymentDocument);
+  demoStore.payments.unshift(payment);
+  return structuredClone(payment);
 }
 
-export async function recordCodPayment(order: Order): Promise<Payment> {
-  if (ordersDataSource() === "supabase") {
-    return {
-      id: order.id,
-      orderId: order.id,
-      orderNumber: order.orderNumber,
-      customer: order.customer,
-      method: "Cash on Delivery",
-      amount: order.total,
-      status: "COD",
-      paymentStatus: order.paymentStatus ?? "unpaid",
-      submittedAt: order.createdAt,
-    };
+export async function reviewPayment(
+  id: string,
+  status: Extract<PaymentStatus, "Verified" | "Rejected">,
+  ownerCtx?: OwnerRepoContext,
+): Promise<Payment> {
+  if (ordersDataSource(ownerCtx) === "supabase") {
+    return (await userOrdersRepo(ownerCtx)).reviewPayment(id, status);
   }
-  const payment: Payment = {
-    id: `COD-${order.id}`,
-    orderId: order.id,
-    customer: order.customer,
-    method: "Cash on Delivery",
-    amount: order.total,
-    status: "COD",
-    submittedAt: now(),
-  };
-  if (demoMode()) {
-    demoStore.payments = [payment, ...demoStore.payments.filter(item => item.id !== payment.id)];
-    return structuredClone(payment);
-  }
-  await connectToDatabase();
-  const doc = await PaymentModel.findOneAndUpdate(
-    { paymentId: payment.id },
-    { ...payment, paymentId: payment.id, id: undefined, submittedAt: undefined },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true },
-  ).lean<PaymentDocument>();
-  if (!doc) throw new Error("COD payment could not be recorded");
-  return serializePayment(doc);
+  const index = findDemoIndex(demoStore.payments, id);
+  if (index < 0) throw notFound("Payment");
+  demoStore.payments[index] = { ...demoStore.payments[index], status };
+  return structuredClone(demoStore.payments[index]);
 }
 
-export async function reviewPayment(id: string, status: Extract<PaymentStatus, "Verified" | "Rejected">): Promise<Payment> {
-  if (ordersDataSource() === "supabase") {
-    return (await supabaseOrders()).reviewPayment(id, status);
-  }
-  if (demoMode()) {
-    const index = findDemoIndex(demoStore.payments, id);
-    if (index < 0) throw notFound("Payment");
-    demoStore.payments[index] = { ...demoStore.payments[index], status };
-    return structuredClone(demoStore.payments[index]);
-  }
-  await connectToDatabase();
-  const doc = await PaymentModel.findOneAndUpdate({ paymentId: id }, { status }, { new: true, runValidators: true }).lean<PaymentDocument>();
-  if (!doc) throw notFound("Payment");
-  return serializePayment(doc);
-}
-
-export async function analyticsOverview(): Promise<AnalyticsOverview> {
-  const [conversations, orders] = await Promise.all([listConversations(), listOrders()]);
+export async function analyticsOverview(ownerCtx?: OwnerRepoContext): Promise<AnalyticsOverview> {
+  const [conversations, orders] = await Promise.all([listConversations(ownerCtx), listOrders(ownerCtx)]);
   const messages = conversations.flatMap(item => item.messages);
   const aiReplies = messages.filter(message => message.sender === "ai" || message.sender === "shop").length;
   const confidenceTotal = conversations.reduce((sum, item) => sum + item.confidence, 0);

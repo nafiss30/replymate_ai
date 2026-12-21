@@ -1,17 +1,19 @@
 import { withOwner } from "@/lib/api/owner-route";
-import { demoShopId } from "@/lib/supabase/config";
-import { createDemoAdminSupabaseClient } from "@/lib/supabase/admin";
 
-/** Owner-protected connectivity check. It intentionally returns no Supabase row or secret. */
+/** Owner-protected RLS connectivity check. Never uses SUPABASE_SECRET_KEY or returns secrets. */
 export async function GET(request: Request) {
-  return withOwner(request, async () => {
-    const client = createDemoAdminSupabaseClient();
-    const shopId = demoShopId();
-    const { error } = await client.from("shops").select("id").eq("id", shopId).limit(1);
+  return withOwner(request, async ctx => {
+    const { error } = await ctx.supabase.from("shops").select("id").eq("id", ctx.shop.id).maybeSingle();
     if (error) {
-      console.error("[supabase] health query failed", { errorType: "SupabaseQueryError", code: error.code || "unknown" });
-      return Response.json({ ok: false, message: "Supabase is reachable but the schema query failed. Run the migration and check the project configuration." }, { status: 503 });
+      console.error("[supabase] RLS health query failed", { errorType: "SupabaseQueryError", code: error.code || "unknown" });
+      return Response.json(
+        { ok: false, message: "Supabase is reachable but the RLS query failed. Apply migration 0005_supabase_auth_rls_and_grants.sql." },
+        { status: 503 },
+      );
     }
-    return Response.json({ ok: true, service: "supabase", demoShopConfigured: true }, { headers: { "Cache-Control": "no-store" } });
+    return Response.json(
+      { ok: true, service: "supabase", rlsAuthenticated: true, shopConfigured: true },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   });
 }

@@ -6,7 +6,6 @@ import { calculateOrder } from "../src/lib/operations";
 import { verifyMessengerSignature } from "../src/lib/integrations/messenger";
 import { detectLanguage } from "../src/lib/support/rules";
 import { handleCustomerMessage } from "../src/lib/support/pipeline";
-import { DatabaseConfigError, validateMongoUri } from "../src/lib/db/mongodb";
 import { SupabaseConfigError, validateDemoShopId, validateSupabasePublishableKey, validateSupabaseSecretKey, validateSupabaseUrl } from "../src/lib/supabase/validation";
 
 process.env.NEXT_PUBLIC_DEMO_MODE = "true";
@@ -39,22 +38,19 @@ test("Meta webhook signature uses the configured app secret", () => {
   assert.equal(verifyMessengerSignature(`${body}x`, signature), false);
 });
 
-test("MongoDB URI validation distinguishes missing and malformed configuration", () => {
-  assert.equal(validateMongoUri("mongodb+srv://user:password@cluster.example.mongodb.net/replymate").startsWith("mongodb+srv://"), true);
-  assert.throws(() => validateMongoUri(undefined), error => error instanceof DatabaseConfigError && error.kind === "missing_uri");
-  assert.throws(() => validateMongoUri("https://example.com/database"), error => error instanceof DatabaseConfigError && error.kind === "malformed_uri");
-  assert.throws(() => validateMongoUri(" mongodb+srv://cluster.example/replymate"), error => error instanceof DatabaseConfigError && error.kind === "malformed_uri");
-});
-
-test("Supabase environment validation keeps demo access scoped to a UUID", () => {
+test("Supabase environment validation enforces URL, keys, and blocks DEMO_SHOP_ID in Production", () => {
   assert.equal(validateSupabaseUrl("https://example.supabase.co"), "https://example.supabase.co");
   assert.equal(validateSupabasePublishableKey("test-publishable-key"), "test-publishable-key");
   assert.equal(validateSupabaseSecretKey("test-secret-key"), "test-secret-key");
-  assert.equal(validateDemoShopId("00000000-0000-4000-8000-000000000001"), "00000000-0000-4000-8000-000000000001");
+  assert.equal(validateDemoShopId("00000000-0000-4000-8000-000000000001", { NODE_ENV: "development" }), "00000000-0000-4000-8000-000000000001");
+  assert.throws(
+    () => validateDemoShopId("00000000-0000-4000-8000-000000000001", { NODE_ENV: "production", VERCEL_ENV: "production" }),
+    error => error instanceof SupabaseConfigError && error.kind === "demo_disabled_in_production",
+  );
   assert.throws(() => validateSupabaseUrl("postgres://example"), error => error instanceof SupabaseConfigError && error.kind === "malformed_url");
   assert.throws(() => validateSupabasePublishableKey(undefined), error => error instanceof SupabaseConfigError && error.kind === "missing_publishable_key");
   assert.throws(() => validateSupabaseSecretKey(undefined), error => error instanceof SupabaseConfigError && error.kind === "missing_secret_key");
-  assert.throws(() => validateDemoShopId("not-a-uuid"), error => error instanceof SupabaseConfigError && error.kind === "invalid_demo_shop_id");
+  assert.throws(() => validateDemoShopId("not-a-uuid", { NODE_ENV: "development" }), error => error instanceof SupabaseConfigError && error.kind === "invalid_demo_shop_id");
 });
 
 test("Supabase admin client is marked server-only and never uses a public secret key name", async () => {

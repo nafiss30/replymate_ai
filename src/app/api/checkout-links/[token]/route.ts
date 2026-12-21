@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { HttpError, readJson, withErrorHandling } from "@/lib/api/route-helpers";
 import { verifyCheckoutToken } from "@/lib/checkout";
-import { createOrderWithMeta, ordersDataSource } from "@/lib/data/operations-repository";
+import { createOrderForVerifiedCheckout } from "@/lib/data/operations-repository";
 
 type Context = { params: Promise<{ token: string }> };
 
@@ -13,11 +13,16 @@ export async function GET(_request: Request, { params }: Context) {
   );
 }
 
-const confirmSchema = z.object({ transactionId: z.string().trim().min(5, "Transaction ID must be at least 5 characters").max(120).optional() });
+const confirmSchema = z.object({
+  transactionId: z.string().trim().min(5, "Transaction ID must be at least 5 characters").max(120).optional(),
+});
 
 export async function POST(request: Request, { params }: Context) {
   return withErrorHandling(async () => {
     const session = verifyCheckoutToken((await params).token);
+    if (!session.shopId) {
+      throw new HttpError(400, "This checkout link is outdated. Ask the shop owner to generate a fresh link.");
+    }
     const input = confirmSchema.parse(await readJson(request).catch(() => ({})));
     const isManualPayment = session.paymentMethod !== "Cash on Delivery";
 
@@ -31,16 +36,12 @@ export async function POST(request: Request, { params }: Context) {
       }
       return {
         variantId: item.variantId,
-        product: item.product,
-        size: item.size,
-        colour: item.colour,
         quantity: item.quantity,
-        price: item.price,
       };
     });
 
-    // Server RPC re-validates live product status, stock, and authoritative Supabase price atomically.
-    const { order, reused } = await createOrderWithMeta({
+    // Scoped strictly to the HMAC-signed shopId (never browser-supplied shop_id or DEMO_SHOP_ID).
+    const { order, reused } = await createOrderForVerifiedCheckout(session.shopId, {
       customer: session.customer,
       phone: session.phone,
       address: session.address,
@@ -57,7 +58,7 @@ export async function POST(request: Request, { params }: Context) {
         status: reused ? 200 : 201,
         headers: {
           "Cache-Control": "no-store",
-          "X-ReplyMate-Data-Source": ordersDataSource(),
+          "X-ReplyMate-Data-Source": "supabase",
         },
       },
     );

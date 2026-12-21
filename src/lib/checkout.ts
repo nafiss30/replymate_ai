@@ -1,10 +1,13 @@
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { HttpError } from "@/lib/api/route-helpers";
+import { isValidUuid } from "@/lib/catalog";
 import { calculateOrder, deliveryFeeForZone, orderItemSchema, orderZones, paymentMethods } from "@/lib/operations";
+import { isDemoFallbackAllowed } from "@/lib/supabase/validation";
 import type { CheckoutSession } from "@/types";
 
 const checkoutRequestSchema = z.object({
+  shopId: z.string().trim().refine(isValidUuid, "Invalid shop ID").optional(),
   customer: z.string().trim().min(2),
   phone: z.string().trim().min(7),
   email: z.email().optional(),
@@ -23,9 +26,9 @@ const tokenPayloadSchema = checkoutRequestSchema.extend({
 const encoder = new TextEncoder();
 
 function signingSecret(): string {
-  const secret = process.env.CHECKOUT_SIGNING_SECRET;
+  const secret = process.env.CHECKOUT_SIGNING_SECRET?.trim();
   if (secret) return secret;
-  if (process.env.NEXT_PUBLIC_DEMO_MODE !== "false") return "replymate-demo-signing-key-not-for-production";
+  if (isDemoFallbackAllowed()) return "replymate-demo-signing-key-not-for-production";
   throw new HttpError(503, "CHECKOUT_SIGNING_SECRET is not configured");
 }
 

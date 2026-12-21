@@ -1,11 +1,10 @@
 import { conversations, orders, payments, policies, products } from "@/data/mock-data";
+import { isDemoFallbackAllowed } from "@/lib/supabase/validation";
 import type { Conversation, Order, Payment, Policy, Product } from "@/types";
 
 /**
- * Server-side demo storage.
- *
- * The store survives Next.js hot reloads in local development, but it is intentionally
- * non-durable. Production uses the same repositories with MongoDB when demo mode is off.
+ * Local-only non-durable fallback storage for development and automated tests.
+ * Never active in Production; real traffic uses Supabase with Auth + RLS.
  */
 export interface DemoStore {
   products: Product[];
@@ -25,7 +24,7 @@ export const demoStore: DemoStore = (globalForDemo.__replyMateDemoStore ??= {
   payments: structuredClone(payments),
 });
 
-export const demoMode = () => process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
+export const demoMode = () => isDemoFallbackAllowed() && process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
 
 export function demoId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID()}`;

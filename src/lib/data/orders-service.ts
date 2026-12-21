@@ -3,7 +3,6 @@ import { isValidUuid } from "@/lib/catalog";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
 import type { SupabaseErrorLike, SupabaseQueryResult, SupabaseTableClient } from "@/lib/data/products-service";
 import { deliveryFeeForZone, orderPaymentStatuses, orderZones, paymentMethods } from "@/lib/operations";
-import { validateDemoShopId } from "@/lib/supabase/validation";
 import type { Order, OrderItem, OrderPaymentMethod, OrderPaymentStatus, OrderStatus, Payment, PaymentStatus } from "@/types";
 
 export type DbOrderStatus = "pending" | "confirmed" | "processing" | "shipped" | "delivered" | "cancelled";
@@ -237,6 +236,9 @@ function mapSupabaseOrderError(error: SupabaseErrorLike, context: string): never
   if (error.code === "23514") {
     throw new HttpError(400, "Invalid order field value.");
   }
+  if (error.code === "42501" || msg.includes("FORBIDDEN_SHOP_ACCESS")) {
+    throw new HttpError(403, "You do not have permission to access this shop's orders.");
+  }
   console.error("[supabase:orders] query failed", { context, code: error.code || "unknown" });
   throw new HttpError(503, "Orders database is temporarily unavailable.");
 }
@@ -291,7 +293,10 @@ export function serializeOrderToPayment(row: OrderRow): Payment {
 }
 
 export function createOrderRepository(client: SupabaseRpcTableClient, rawShopId: string) {
-  const shopId = validateDemoShopId(rawShopId);
+  const shopId = rawShopId.trim();
+  if (!isValidUuid(shopId)) {
+    throw new HttpError(400, "Invalid shop ID format.");
+  }
 
   async function fetchOrderRow(idOrNumber: string): Promise<OrderRow> {
     const trimmed = idOrNumber.trim();

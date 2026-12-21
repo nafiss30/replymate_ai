@@ -6,12 +6,12 @@ import { orderStatusSchema } from "@/lib/operations";
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
-  return withOwner(request, async () => {
+  return withOwner(request, async ctx => {
     const { status } = orderStatusSchema.parse(await readJson(request));
-    return Response.json(await updateOrderStatus((await params).id, status), {
+    return Response.json(await updateOrderStatus((await params).id, status, ctx), {
       headers: {
         "Cache-Control": "no-store",
-        "X-ReplyMate-Data-Source": ordersDataSource(),
+        "X-ReplyMate-Data-Source": ordersDataSource(ctx),
       },
     });
   });

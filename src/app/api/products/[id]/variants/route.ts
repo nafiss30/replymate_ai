@@ -5,13 +5,13 @@ import { createProductVariant, productsDataSource } from "@/lib/data/catalog-rep
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
-  return withOwner(request, async () => {
-    const variant = await createProductVariant((await params).id, await readJson(request));
+  return withOwner(request, async ctx => {
+    const variant = await createProductVariant((await params).id, await readJson(request), ctx);
     return Response.json(variant, {
       status: 201,
       headers: {
         "Cache-Control": "no-store",
-        "X-ReplyMate-Data-Source": productsDataSource(),
+        "X-ReplyMate-Data-Source": productsDataSource(ctx),
       },
     });
   });

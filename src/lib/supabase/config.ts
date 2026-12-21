@@ -20,6 +20,7 @@ export function supabaseSecretKey(): string {
   return validateSupabaseSecretKey(process.env.SUPABASE_SECRET_KEY);
 }
 
+/** Legacy non-production helper only. Disabled automatically in Production. */
 export function demoShopId(): string {
-  return validateDemoShopId(process.env.DEMO_SHOP_ID);
+  return validateDemoShopId(process.env.DEMO_SHOP_ID, process.env);
 }

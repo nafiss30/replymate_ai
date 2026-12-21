@@ -4,12 +4,12 @@ import { conversationsDataSource, rejectAiDraft } from "@/lib/data/operations-re
 type Context = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Context) {
-  return withOwner(request, async () => {
-    const result = await rejectAiDraft((await params).id);
+  return withOwner(request, async ctx => {
+    const result = await rejectAiDraft((await params).id, ctx);
     return Response.json(result, {
       headers: {
         "Cache-Control": "no-store",
-        "X-ReplyMate-Data-Source": conversationsDataSource(),
+        "X-ReplyMate-Data-Source": conversationsDataSource(ctx),
       },
     });
   });

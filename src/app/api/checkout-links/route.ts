@@ -25,9 +25,9 @@ const linkRequestSchema = z.object({
 });
 
 export async function POST(request: Request) {
-  return withOwner(request, async () => {
+  return withOwner(request, async ctx => {
     const parsed = linkRequestSchema.parse(await readJson(request));
-    const catalog = await listProducts();
+    const catalog = await listProducts({}, ctx);
 
     const variantLookup = new Map<
       string,
@@ -59,7 +59,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // Aggregate quantities per variant to check against live Supabase stock before issuing link.
     const requestedTotals = new Map<string, number>();
     for (const item of parsed.items) {
       requestedTotals.set(item.variantId, (requestedTotals.get(item.variantId) ?? 0) + item.quantity);
@@ -86,6 +85,8 @@ export async function POST(request: Request) {
 
     const deliveryCharge = deliveryFeeForZone(parsed.zone);
     const { token, session } = createCheckoutToken({
+      // Server-derived shopId from authenticated owner context (never browser input).
+      shopId: ctx.shop.id,
       customer: parsed.customer,
       phone: parsed.phone,
       email: parsed.email,
@@ -102,7 +103,7 @@ export async function POST(request: Request) {
         status: 201,
         headers: {
           "Cache-Control": "no-store",
-          "X-ReplyMate-Data-Source": productsDataSource(),
+          "X-ReplyMate-Data-Source": productsDataSource(ctx),
         },
       },
     );

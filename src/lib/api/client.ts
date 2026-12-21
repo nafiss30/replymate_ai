@@ -5,7 +5,7 @@ import type {
   Message, Order, OrderPaymentMethod, OrderPaymentStatus, OrderStatus, Payment, Policy, Product, ProductCatalogStatus, ProductVariant, WeatherRecommendation,
 } from "@/types";
 
-export const demoMode = process.env.NEXT_PUBLIC_DEMO_MODE !== "false";
+export const demoMode = process.env.NODE_ENV !== "production" && process.env.NEXT_PUBLIC_DEMO_MODE === "true";
 
 export type ProductsSource = "supabase" | "mock-fallback";
 

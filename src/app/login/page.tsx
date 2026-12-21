@@ -14,10 +14,11 @@ import {
   Sparkles,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { sanitizeRedirectPath } from "@/lib/auth/validation";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 
@@ -60,10 +61,15 @@ function PortalBrand() {
   );
 }
 
-export default function LoginPage() {
+function LoginFormContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
-  const [serverError, setServerError] = useState("");
+  const [serverError, setServerError] = useState(
+    searchParams.get("error") === "auth_link_invalid"
+      ? "That verification or password reset link is invalid or expired. Please try again."
+      : "",
+  );
 
   const {
     register,
@@ -72,8 +78,8 @@ export default function LoginPage() {
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
     defaultValues: {
-      email: "owner@replymate.demo",
-      password: "demo123",
+      email: "",
+      password: "",
     },
   });
 
@@ -85,11 +91,12 @@ export default function LoginPage() {
       body: JSON.stringify(values),
     });
     if (!response.ok) {
-      const body = await response.json().catch(() => null) as { message?: string } | null;
+      const body = (await response.json().catch(() => null)) as { message?: string } | null;
       setServerError(body?.message || "Sign in failed. Please try again.");
       return;
     }
-    router.push("/dashboard");
+    const target = sanitizeRedirectPath(searchParams.get("next"), "/dashboard");
+    router.push(target);
     router.refresh();
   };
 
@@ -112,11 +119,11 @@ export default function LoginPage() {
             Reply, review, and manage every order with confidence.
           </h1>
           <p className="mt-5 max-w-lg text-base leading-8 text-[#D6D3D1]">
-            Manage conversations, AI drafts, products, and orders from one secure owner workspace.
+            Manage conversations, AI drafts, products, and orders from your private RLS-protected workspace.
           </p>
 
           <div className="mt-8 space-y-3">
-            {portalFeatures.map((feature) => (
+            {portalFeatures.map(feature => (
               <div key={feature.title} className="flex gap-3 rounded-2xl border border-white/10 bg-white/[0.05] p-4">
                 <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#F97316]/20 text-[#FDBA74]">
                   <feature.icon size={18} />
@@ -132,7 +139,7 @@ export default function LoginPage() {
 
         <div className="relative flex items-center gap-2 text-sm text-[#A8A29E]">
           <ShieldCheck size={17} className="text-[#FDBA74]" />
-          Demo data only · No real customer information
+          Secured by Supabase Auth &amp; Row Level Security
         </div>
       </section>
 
@@ -153,7 +160,7 @@ export default function LoginPage() {
           <p className="text-sm font-black uppercase tracking-[0.18em] text-[#EA580C]">Owner login portal</p>
           <h2 className="mt-2 text-3xl font-black tracking-tight sm:text-4xl">Welcome back</h2>
           <p className="mt-3 text-base leading-7 text-[#78716C]">
-            Sign in to manage customer conversations, approvals, and orders.
+            Sign in with your Supabase owner account to access your shop.
           </p>
 
           <p className="mt-3 text-sm text-[#78716C]">
@@ -166,7 +173,7 @@ export default function LoginPage() {
               <Label htmlFor="email">Email address</Label>
               <div className="relative">
                 <Mail size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A8A29E]" />
-                <Input id="email" type="email" autoComplete="email" className="pl-10" {...register("email")} />
+                <Input id="email" type="email" autoComplete="email" placeholder="owner@shop.com" className="pl-10" {...register("email")} />
               </div>
               {errors.email ? <p className="mt-2 text-sm font-semibold text-[#C2410C]">{errors.email.message}</p> : null}
             </div>
@@ -174,7 +181,9 @@ export default function LoginPage() {
             <div>
               <div className="flex items-center justify-between gap-3">
                 <Label htmlFor="password">Password</Label>
-                <span className="mb-2 text-sm font-semibold text-[#78716C]">Demo access</span>
+                <Link href="/forgot-password" className="mb-2 text-sm font-bold text-[#C2410C] hover:underline">
+                  Forgot password?
+                </Link>
               </div>
               <div className="relative">
                 <LockKeyhole size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A8A29E]" />
@@ -182,13 +191,14 @@ export default function LoginPage() {
                   id="password"
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
+                  placeholder="Enter your password"
                   className="px-10"
                   {...register("password")}
                 />
                 <button
                   type="button"
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  onClick={() => setShowPassword((current) => !current)}
+                  onClick={() => setShowPassword(current => !current)}
                   className="focus-ring absolute right-3 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-[#78716C] hover:bg-[#FFEDD5]"
                 >
                   {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
@@ -197,21 +207,20 @@ export default function LoginPage() {
               {errors.password ? <p className="mt-2 text-sm font-semibold text-[#C2410C]">{errors.password.message}</p> : null}
             </div>
 
-            <label className="flex items-center gap-2.5 text-sm font-medium text-[#57534E]">
-              <input type="checkbox" defaultChecked className="h-4 w-4 accent-[#F97316]" />
-              Keep me signed in on this device
-            </label>
-
             <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
               {isSubmitting ? "Signing in…" : "Sign in to dashboard"}
             </Button>
           </form>
-
-          <div className="mt-6 rounded-xl border border-[#FED7AA] bg-[#FFEDD5]/70 p-4 text-sm leading-6 text-[#9A3412]">
-            <b>Demo login:</b> credentials are pre-filled. Secure authentication will be connected by the backend team.
-          </div>
         </div>
       </section>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="min-h-screen bg-[#FFF7ED]" />}>
+      <LoginFormContent />
+    </Suspense>
   );
 }

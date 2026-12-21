@@ -230,6 +230,7 @@ export interface CheckoutItem {
 
 export interface CheckoutSession {
   checkoutId: string;
+  shopId?: string;
   customer: string;
   phone: string;
   email?: string;

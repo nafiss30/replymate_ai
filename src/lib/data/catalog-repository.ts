@@ -9,40 +9,50 @@ import {
   variantStockUpdateSchema,
   variantUpdateSchema,
 } from "@/lib/catalog";
-import { connectToDatabase } from "@/lib/db/mongodb";
-import { demoId, demoMode, demoStore, findDemoIndex } from "@/lib/data/demo-store";
-import { assertObjectId, HttpError, notFound } from "@/lib/api/route-helpers";
+import { demoId, demoStore, findDemoIndex } from "@/lib/data/demo-store";
+import { HttpError, notFound } from "@/lib/api/route-helpers";
+import type { AuthenticatedOwnerContext } from "@/lib/auth/owner-context";
 import type { ListProductsOptions } from "@/lib/data/products-service";
-import { PolicyModel, serializePolicy, type PolicyDocument } from "@/models/policy";
+import { isDemoFallbackAllowed } from "@/lib/supabase/validation";
 import type { Policy, Product, ProductVariant } from "@/types";
 
 export type ProductsDataSource = "supabase" | "mock-fallback";
+export type OwnerRepoContext = Pick<AuthenticatedOwnerContext, "supabase" | "shop">;
 
-function hasAnySupabaseServerEnv(): boolean {
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL
-      || process.env.SUPABASE_SECRET_KEY
-      || process.env.DEMO_SHOP_ID,
-  );
+function hasSupabaseEnv(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 }
 
 /**
- * Products use Supabase whenever Supabase server env is configured (or when demo mode is off).
- * Mock fallback is kept strictly for local/test environments where no Supabase env vars exist at all.
+ * Normal authenticated requests always use the user-scoped RLS Supabase client.
+ * Mock fallback is strictly disallowed in Production and Preview.
  */
-export function productsDataSource(): ProductsDataSource {
-  if (hasAnySupabaseServerEnv() || !demoMode()) return "supabase";
+export function productsDataSource(ownerCtx?: OwnerRepoContext): ProductsDataSource {
+  if (ownerCtx || hasSupabaseEnv() || !isDemoFallbackAllowed()) return "supabase";
   return "mock-fallback";
 }
 
-async function supabaseProducts() {
-  const { getSupabaseProductRepository } = await import("@/lib/data/supabase-products");
-  return getSupabaseProductRepository();
+async function productRepo(ownerCtx?: OwnerRepoContext) {
+  if (ownerCtx) {
+    const { getUserProductRepository } = await import("@/lib/data/supabase-products");
+    return getUserProductRepository(ownerCtx);
+  }
+  const { getDemoAdminProductRepository } = await import("@/lib/data/supabase-products");
+  return getDemoAdminProductRepository();
 }
 
-export async function listProducts(options: ListProductsOptions = {}): Promise<Product[]> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).listProducts(options);
+async function policyRepo(ownerCtx?: OwnerRepoContext) {
+  if (ownerCtx) {
+    const { getUserPolicyRepository } = await import("@/lib/data/supabase-policies");
+    return getUserPolicyRepository(ownerCtx);
+  }
+  const { getDemoAdminPolicyRepository } = await import("@/lib/data/supabase-policies");
+  return getDemoAdminPolicyRepository();
+}
+
+export async function listProducts(options: ListProductsOptions = {}, ownerCtx?: OwnerRepoContext): Promise<Product[]> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).listProducts(options);
   }
   const products = structuredClone(demoStore.products).map(item => ({
     ...item,
@@ -53,18 +63,18 @@ export async function listProducts(options: ListProductsOptions = {}): Promise<P
   return products;
 }
 
-export async function getProduct(id: string): Promise<Product> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).getProduct(id);
+export async function getProduct(id: string, ownerCtx?: OwnerRepoContext): Promise<Product> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).getProduct(id);
   }
   const product = demoStore.products.find(item => item.id === id);
   if (!product) throw notFound("Product");
   return structuredClone({ ...product, catalogStatus: product.catalogStatus ?? "active" });
 }
 
-export async function createProduct(input: unknown): Promise<Product> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).createProduct(input);
+export async function createProduct(input: unknown, ownerCtx?: OwnerRepoContext): Promise<Product> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).createProduct(input);
   }
   const parsed = productInputSchema.parse(input);
   if (parsed.catalogStatus === "archived") {
@@ -72,19 +82,16 @@ export async function createProduct(input: unknown): Promise<Product> {
   }
   const fields = deriveProductFields({
     ...parsed,
-    variants: parsed.variants.map(variant => ({
-      ...variant,
-      id: variant.id || demoId("var"),
-    })),
+    variants: parsed.variants.map(variant => ({ ...variant, id: variant.id || demoId("var") })),
   });
   const product: Product = { ...fields, id: demoId("product"), status: productStatus(fields.stock) };
   demoStore.products.unshift(product);
   return structuredClone(product);
 }
 
-export async function updateProduct(id: string, input: unknown): Promise<Product> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).updateProduct(id, input);
+export async function updateProduct(id: string, input: unknown, ownerCtx?: OwnerRepoContext): Promise<Product> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).updateProduct(id, input);
   }
   const current = await getProduct(id);
   if (current.catalogStatus === "archived") {
@@ -94,10 +101,7 @@ export async function updateProduct(id: string, input: unknown): Promise<Product
   const parsed = productInputSchema.parse({ ...current, ...changes });
   const fields = deriveProductFields({
     ...parsed,
-    variants: parsed.variants.map(variant => ({
-      ...variant,
-      id: variant.id || demoId("var"),
-    })),
+    variants: parsed.variants.map(variant => ({ ...variant, id: variant.id || demoId("var") })),
   });
   const index = findDemoIndex(demoStore.products, id);
   if (index < 0) throw notFound("Product");
@@ -106,9 +110,9 @@ export async function updateProduct(id: string, input: unknown): Promise<Product
   return structuredClone(product);
 }
 
-export async function archiveProduct(id: string): Promise<Product> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).archiveProduct(id);
+export async function archiveProduct(id: string, ownerCtx?: OwnerRepoContext): Promise<Product> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).archiveProduct(id);
   }
   const index = findDemoIndex(demoStore.products, id);
   if (index < 0) throw notFound("Product");
@@ -116,9 +120,9 @@ export async function archiveProduct(id: string): Promise<Product> {
   return structuredClone(demoStore.products[index]);
 }
 
-export async function restoreProduct(id: string): Promise<Product> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).restoreProduct(id);
+export async function restoreProduct(id: string, ownerCtx?: OwnerRepoContext): Promise<Product> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).restoreProduct(id);
   }
   const index = findDemoIndex(demoStore.products, id);
   if (index < 0) throw notFound("Product");
@@ -126,13 +130,13 @@ export async function restoreProduct(id: string): Promise<Product> {
   return structuredClone(demoStore.products[index]);
 }
 
-export async function removeProduct(id: string): Promise<Product> {
-  return archiveProduct(id);
+export async function removeProduct(id: string, ownerCtx?: OwnerRepoContext): Promise<Product> {
+  return archiveProduct(id, ownerCtx);
 }
 
-export async function createProductVariant(productId: string, input: unknown): Promise<ProductVariant> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).createVariant(productId, input);
+export async function createProductVariant(productId: string, input: unknown, ownerCtx?: OwnerRepoContext): Promise<ProductVariant> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).createVariant(productId, input);
   }
   const index = findDemoIndex(demoStore.products, productId);
   if (index < 0) throw notFound("Product");
@@ -159,9 +163,14 @@ export async function createProductVariant(productId: string, input: unknown): P
   return structuredClone(variant);
 }
 
-export async function updateProductVariant(productId: string, variantId: string, input: unknown): Promise<ProductVariant> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).updateVariant(productId, variantId, input);
+export async function updateProductVariant(
+  productId: string,
+  variantId: string,
+  input: unknown,
+  ownerCtx?: OwnerRepoContext,
+): Promise<ProductVariant> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).updateVariant(productId, variantId, input);
   }
   const index = findDemoIndex(demoStore.products, productId);
   if (index < 0) throw notFound("Product");
@@ -171,9 +180,6 @@ export async function updateProductVariant(productId: string, variantId: string,
   const parsed = variantUpdateSchema.parse(input);
   const target = demoStore.products[index].variants.find(item => item.id === variantId);
   if (!target) throw notFound("Variant");
-  if (parsed.sku && parsed.sku !== target.sku && demoStore.products.some(item => item.variants.some(variant => variant.sku === parsed.sku))) {
-    throw new HttpError(409, "A variant with this SKU already exists in your shop.");
-  }
   const updatedVariant: ProductVariant = {
     ...target,
     sku: parsed.sku ?? target.sku,
@@ -190,17 +196,26 @@ export async function updateProductVariant(productId: string, variantId: string,
   return structuredClone(updatedVariant);
 }
 
-export async function updateProductVariantStock(productId: string, variantId: string, input: unknown): Promise<ProductVariant> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).updateVariantStock(productId, variantId, input);
+export async function updateProductVariantStock(
+  productId: string,
+  variantId: string,
+  input: unknown,
+  ownerCtx?: OwnerRepoContext,
+): Promise<ProductVariant> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).updateVariantStock(productId, variantId, input);
   }
   const parsed = variantStockUpdateSchema.parse(input);
   return updateProductVariant(productId, variantId, { stock: parsed.stock });
 }
 
-export async function deleteProductVariant(productId: string, variantId: string): Promise<{ id: string }> {
-  if (productsDataSource() === "supabase") {
-    return (await supabaseProducts()).deleteVariant(productId, variantId);
+export async function deleteProductVariant(
+  productId: string,
+  variantId: string,
+  ownerCtx?: OwnerRepoContext,
+): Promise<{ id: string }> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await productRepo(ownerCtx)).deleteVariant(productId, variantId);
   }
   const index = findDemoIndex(demoStore.products, productId);
   if (index < 0) throw notFound("Product");
@@ -217,71 +232,52 @@ export async function deleteProductVariant(productId: string, variantId: string)
   return { id: variantId };
 }
 
-async function supabasePolicies() {
-  const { getSupabasePolicyRepository } = await import("@/lib/data/supabase-policies");
-  return getSupabasePolicyRepository();
-}
-
-export async function listPolicies(): Promise<Policy[]> {
-  if (productsDataSource() === "supabase") {
-    return (await supabasePolicies()).listPolicies();
+export async function listPolicies(ownerCtx?: OwnerRepoContext): Promise<Policy[]> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await policyRepo(ownerCtx)).listPolicies();
   }
-  if (demoMode()) return structuredClone(demoStore.policies);
-  await connectToDatabase();
-  const docs = await PolicyModel.find().sort({ createdAt: 1 }).lean<PolicyDocument[]>();
-  return docs.map(serializePolicy);
+  return structuredClone(demoStore.policies);
 }
 
-export async function getPolicy(id: string): Promise<Policy> {
-  if (demoMode()) {
-    const policy = demoStore.policies.find(item => item.id === id);
-    if (!policy) throw notFound("Policy");
-    return structuredClone(policy);
+export async function getPolicy(id: string, ownerCtx?: OwnerRepoContext): Promise<Policy> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await policyRepo(ownerCtx)).getPolicy(id);
   }
-  await connectToDatabase();
-  assertObjectId(id, "Policy");
-  const doc = await PolicyModel.findById(id).lean<PolicyDocument>();
-  if (!doc) throw notFound("Policy");
-  return serializePolicy(doc);
+  const policy = demoStore.policies.find(item => item.id === id);
+  if (!policy) throw notFound("Policy");
+  return structuredClone(policy);
 }
 
-export async function createPolicy(input: unknown): Promise<Policy> {
+export async function createPolicy(input: unknown, ownerCtx?: OwnerRepoContext): Promise<Policy> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await policyRepo(ownerCtx)).createPolicy(input);
+  }
   const fields = policyInputSchema.parse(input);
-  if (demoMode()) {
-    const policy: Policy = { ...fields, id: demoId("policy"), updatedAt: new Date().toISOString() };
-    demoStore.policies.push(policy);
-    return structuredClone(policy);
-  }
-  await connectToDatabase();
-  const doc = await PolicyModel.create(fields);
-  return serializePolicy(doc.toObject() as PolicyDocument);
+  const policy: Policy = { ...fields, id: demoId("policy"), updatedAt: new Date().toISOString() };
+  demoStore.policies.push(policy);
+  return structuredClone(policy);
 }
 
-export async function updatePolicy(id: string, input: unknown): Promise<Policy> {
+export async function updatePolicy(id: string, input: unknown, ownerCtx?: OwnerRepoContext): Promise<Policy> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await policyRepo(ownerCtx)).updatePolicy(id, input);
+  }
   const changes = policyUpdateSchema.parse(input);
   const current = await getPolicy(id);
   const fields = policyInputSchema.parse({ ...current, ...changes });
-  if (demoMode()) {
-    const index = findDemoIndex(demoStore.policies, id);
-    if (index < 0) throw notFound("Policy");
-    const policy: Policy = { ...fields, id, updatedAt: new Date().toISOString() };
-    demoStore.policies[index] = policy;
-    return structuredClone(policy);
-  }
-  const doc = await PolicyModel.findByIdAndUpdate(id, fields, { new: true, runValidators: true }).lean<PolicyDocument>();
-  if (!doc) throw notFound("Policy");
-  return serializePolicy(doc);
+  const index = findDemoIndex(demoStore.policies, id);
+  if (index < 0) throw notFound("Policy");
+  const policy: Policy = { ...fields, id, updatedAt: new Date().toISOString() };
+  demoStore.policies[index] = policy;
+  return structuredClone(policy);
 }
 
-export async function removePolicy(id: string): Promise<{ id: string }> {
-  if (demoMode()) {
-    const index = findDemoIndex(demoStore.policies, id);
-    if (index < 0) throw notFound("Policy");
-    demoStore.policies.splice(index, 1);
-    return { id };
+export async function removePolicy(id: string, ownerCtx?: OwnerRepoContext): Promise<{ id: string }> {
+  if (productsDataSource(ownerCtx) === "supabase") {
+    return (await policyRepo(ownerCtx)).removePolicy(id);
   }
-  await connectToDatabase();
-  assertObjectId(id, "Policy");
-  if (!await PolicyModel.findByIdAndDelete(id)) throw notFound("Policy");
+  const index = findDemoIndex(demoStore.policies, id);
+  if (index < 0) throw notFound("Policy");
+  demoStore.policies.splice(index, 1);
   return { id };
 }
