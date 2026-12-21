@@ -449,8 +449,7 @@ export async function reviewPayment(
   return structuredClone(demoStore.payments[index]);
 }
 
-export async function analyticsOverview(ownerCtx?: OwnerRepoContext): Promise<AnalyticsOverview> {
-  const [conversations, orders] = await Promise.all([listConversations(ownerCtx), listOrders(ownerCtx)]);
+export function computeAnalyticsOverview(conversations: Conversation[], orders: Order[]): AnalyticsOverview {
   const messages = conversations.flatMap(item => item.messages);
   const aiReplies = messages.filter(message => message.sender === "ai" || message.sender === "shop").length;
   const confidenceTotal = conversations.reduce((sum, item) => sum + item.confidence, 0);
@@ -477,4 +476,9 @@ export async function analyticsOverview(ownerCtx?: OwnerRepoContext): Promise<An
     intentSummary: Array.from(intentCounts, ([intent, count]) => ({ intent, count })),
     sentimentSummary: Array.from(sentimentCounts, ([sentiment, count]) => ({ sentiment, count })),
   };
+}
+
+export async function analyticsOverview(ownerCtx?: OwnerRepoContext): Promise<AnalyticsOverview> {
+  const [conversations, orders] = await Promise.all([listConversations(ownerCtx), listOrders(ownerCtx)]);
+  return computeAnalyticsOverview(conversations, orders);
 }

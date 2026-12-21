@@ -96,8 +96,7 @@ function LoginFormContent() {
       return;
     }
     const target = sanitizeRedirectPath(searchParams.get("next"), "/dashboard");
-    router.push(target);
-    router.refresh();
+    router.replace(target);
   };
 
   return (

@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { ArrowRight, Bot, MessageSquareText, Package, ShoppingCart, Sparkles, TriangleAlert } from "lucide-react";
 import { HttpError } from "@/lib/api/route-helpers";
 import { requireAuthenticatedOwner } from "@/lib/auth/owner-context";
-import { analyticsOverview, listConversations, listOrders } from "@/lib/data/operations-repository";
+import { computeAnalyticsOverview, listConversations, listOrders } from "@/lib/data/operations-repository";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/page-header";
@@ -27,11 +27,11 @@ export default async function DashboardPage() {
     throw error;
   }
 
-  const [analytics, conversations, orders] = await Promise.all([
-    analyticsOverview(ctx),
+  const [conversations, orders] = await Promise.all([
     listConversations(ctx),
     listOrders(ctx),
   ]);
+  const analytics = computeAnalyticsOverview(conversations, orders);
   const stats = [
     ["Conversations", analytics.totals.conversations, MessageSquareText],
     ["Pending approvals", analytics.totals.pendingApprovals, TriangleAlert],

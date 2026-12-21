@@ -51,13 +51,10 @@ export async function updateSupabaseSession(request: NextRequest): Promise<NextR
     },
   });
 
-  // Always validate the user with Supabase Auth (never trust getSession() alone on the server).
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
+  // Verify JWT claims cryptographically via Supabase SSR (fast local JWKS check + automatic token refresh).
+  const { data, error } = await supabase.auth.getClaims();
 
-  if (error || !user) {
+  if (error || !data?.claims?.sub) {
     if (path.startsWith("/api/")) {
       return NextResponse.json({ message: "Authentication required" }, { status: 401 });
     }

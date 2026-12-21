@@ -1,13 +1,16 @@
 import "server-only";
 
-import type { User } from "@supabase/supabase-js";
+import { cache } from "react";
 import { HttpError } from "@/lib/api/route-helpers";
 import type { SupabaseRpcTableClient } from "@/lib/data/orders-service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
 export interface AuthenticatedOwnerContext {
   supabase: SupabaseRpcTableClient;
-  user: User;
+  user: {
+    id: string;
+    email: string;
+  };
   owner: {
     id: string;
     email: string;
@@ -34,32 +37,61 @@ function initialsFrom(name: string): string {
  * Resolves the authenticated Supabase user and their owned shop strictly via
  * the user-scoped RLS Supabase client (never using server admin secret keys or browser shop_id).
  */
-export async function requireAuthenticatedOwner(): Promise<AuthenticatedOwnerContext> {
+async function loadAuthenticatedOwner(): Promise<AuthenticatedOwnerContext> {
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
 
-  if (authError || !user || !user.email) {
-    throw new HttpError(401, "Authentication required");
+  // Prefer fast cryptographic JWT verification via getClaims() to avoid an extra
+  // Auth HTTP roundtrip on every page/API request; fall back to getUser() if needed.
+  let userId: string | null = null;
+  let userEmail: string | null = null;
+  let meta: Record<string, unknown> = {};
+
+  const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+  const claims = claimsData?.claims as Record<string, unknown> | undefined;
+  if (!claimsError && typeof claims?.sub === "string" && typeof claims?.email === "string" && claims.email) {
+    userId = claims.sub;
+    userEmail = claims.email;
+    if (claims.user_metadata && typeof claims.user_metadata === "object") {
+      meta = claims.user_metadata as Record<string, unknown>;
+    }
+  } else {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+    if (authError || !user || !user.email) {
+      throw new HttpError(401, "Authentication required");
+    }
+    userId = user.id;
+    userEmail = user.email;
+    meta = (user.user_metadata ?? {}) as Record<string, unknown>;
   }
 
-  const meta = (user.user_metadata ?? {}) as Record<string, unknown>;
   const fallbackName =
     (typeof meta.owner_name === "string" && meta.owner_name.trim())
-    || user.email.split("@")[0]
+    || userEmail.split("@")[0]
     || "Shop Owner";
   const fallbackShopName =
     (typeof meta.shop_name === "string" && meta.shop_name.trim())
     || `${fallbackName} Shop`;
   const fallbackPhone = typeof meta.phone === "string" && meta.phone.trim() ? meta.phone.trim() : null;
 
-  let { data: shop, error: shopError } = await supabase
-    .from("shops")
-    .select("id, name, slug, phone")
-    .eq("owner_id", user.id)
-    .maybeSingle<{ id: string; name: string; slug: string; phone: string | null }>();
+  // Fetch shop and owner profile in parallel to eliminate a sequential network roundtrip.
+  const [shopResult, profileResult] = await Promise.all([
+    supabase
+      .from("shops")
+      .select("id, name, slug, phone")
+      .eq("owner_id", userId)
+      .maybeSingle<{ id: string; name: string; slug: string; phone: string | null }>(),
+    supabase
+      .from("owner_profiles")
+      .select("full_name, phone")
+      .eq("id", userId)
+      .maybeSingle<{ full_name: string; phone: string | null }>(),
+  ]);
+
+  let { data: shop, error: shopError } = shopResult;
+  const profile = profileResult.data;
 
   if (shopError) {
     if (shopError.code === "42501" || shopError.code === "42P01") {
@@ -83,7 +115,7 @@ export async function requireAuthenticatedOwner(): Promise<AuthenticatedOwnerCon
     const reloaded = await supabase
       .from("shops")
       .select("id, name, slug, phone")
-      .eq("owner_id", user.id)
+      .eq("owner_id", userId)
       .maybeSingle<{ id: string; name: string; slug: string; phone: string | null }>();
     shop = reloaded.data;
     shopError = reloaded.error;
@@ -92,20 +124,17 @@ export async function requireAuthenticatedOwner(): Promise<AuthenticatedOwnerCon
     }
   }
 
-  const { data: profile } = await supabase
-    .from("owner_profiles")
-    .select("full_name, phone")
-    .eq("id", user.id)
-    .maybeSingle<{ full_name: string; phone: string | null }>();
-
   const ownerName = profile?.full_name?.trim() || fallbackName;
 
   return {
     supabase: supabase as unknown as SupabaseRpcTableClient,
-    user,
+    user: {
+      id: userId,
+      email: userEmail,
+    },
     owner: {
-      id: user.id,
-      email: user.email,
+      id: userId,
+      email: userEmail,
       name: ownerName,
       initials: initialsFrom(ownerName),
       phone: profile?.phone ?? fallbackPhone,
@@ -118,3 +147,9 @@ export async function requireAuthenticatedOwner(): Promise<AuthenticatedOwnerCon
     },
   };
 }
+
+/**
+ * Memoized per-request so DashboardLayout and nested Server Components share a
+ * single Supabase auth + shop lookup instead of repeating remote roundtrips.
+ */
+export const requireAuthenticatedOwner = cache(loadAuthenticatedOwner);

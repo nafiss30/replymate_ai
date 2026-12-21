@@ -239,12 +239,23 @@ export function createProductRepository(client: SupabaseTableClient, rawShopId: 
       query = query.neq("status", "archived");
     }
 
-    const { data, error } = await query.order("created_at", { ascending: false });
-    if (error) mapSupabaseError(error, "listProducts");
-    const rows = (data as ProductRow[] | null) ?? [];
+    // Fetch products and variants in parallel (both scoped strictly to shop_id) to cut roundtrips in half.
+    const [productsRes, variantsRes] = await Promise.all([
+      query.order("created_at", { ascending: false }),
+      client
+        .from("product_variants")
+        .select(VARIANT_COLUMNS)
+        .eq("shop_id", shopId)
+        .order("created_at", { ascending: true }),
+    ]);
+
+    if (productsRes.error) mapSupabaseError(productsRes.error, "listProducts");
+    if (variantsRes.error) mapSupabaseError(variantsRes.error, "fetchVariantRowsForProducts");
+
+    const rows = (productsRes.data as ProductRow[] | null) ?? [];
     if (!rows.length) return [];
 
-    const variantRows = await fetchVariantRowsForProducts(rows.map(row => row.id));
+    const variantRows = (variantsRes.data as ProductVariantRow[] | null) ?? [];
     const variantsByProduct = new Map<string, ProductVariantRow[]>();
     for (const variant of variantRows) {
       const list = variantsByProduct.get(variant.product_id);

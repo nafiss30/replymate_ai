@@ -330,16 +330,27 @@ export function createOrderRepository(client: SupabaseRpcTableClient, rawShopId:
   }
 
   async function listOrders(): Promise<Order[]> {
-    const { data, error } = await client
-      .from("orders")
-      .select(ORDER_COLUMNS)
-      .eq("shop_id", shopId)
-      .order("created_at", { ascending: false });
-    if (error) mapSupabaseOrderError(error, "listOrders");
-    const rows = (data as OrderRow[] | null) ?? [];
+    // Fetch orders and order_items in parallel (both scoped strictly to shop_id).
+    const [ordersRes, itemsRes] = await Promise.all([
+      client
+        .from("orders")
+        .select(ORDER_COLUMNS)
+        .eq("shop_id", shopId)
+        .order("created_at", { ascending: false }),
+      client
+        .from("order_items")
+        .select(ORDER_ITEM_COLUMNS)
+        .eq("shop_id", shopId)
+        .order("created_at", { ascending: true }),
+    ]);
+
+    if (ordersRes.error) mapSupabaseOrderError(ordersRes.error, "listOrders");
+    if (itemsRes.error) mapSupabaseOrderError(itemsRes.error, "fetchOrderItems");
+
+    const rows = (ordersRes.data as OrderRow[] | null) ?? [];
     if (!rows.length) return [];
 
-    const itemRows = await fetchOrderItems(rows.map(r => r.id));
+    const itemRows = (itemsRes.data as OrderItemRow[] | null) ?? [];
     const itemsByOrder = new Map<string, OrderItemRow[]>();
     for (const item of itemRows) {
       const list = itemsByOrder.get(item.order_id);

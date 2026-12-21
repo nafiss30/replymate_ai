@@ -97,8 +97,7 @@ export default function SignupPage() {
         return;
       }
 
-      router.push("/dashboard");
-      router.refresh();
+      router.replace("/dashboard");
     } catch {
       setServerError("Could not reach the server. Check your connection and try again.");
     }

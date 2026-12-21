@@ -434,21 +434,34 @@ export function createConversationRepository(client: SupabaseTableClient, rawSho
   }
 
   async function listConversations(): Promise<Conversation[]> {
-    const { data, error } = await client
-      .from("conversations")
-      .select(CONVERSATION_COLUMNS)
-      .eq("shop_id", shopId)
-      .order("updated_at", { ascending: false });
+    // Fetch conversations, messages, and approvals in parallel (all scoped strictly to shop_id).
+    const [convRes, msgRes, appRes] = await Promise.all([
+      client
+        .from("conversations")
+        .select(CONVERSATION_COLUMNS)
+        .eq("shop_id", shopId)
+        .order("updated_at", { ascending: false }),
+      client
+        .from("messages")
+        .select(MESSAGE_COLUMNS)
+        .eq("shop_id", shopId)
+        .order("created_at", { ascending: true }),
+      client
+        .from("ai_approvals")
+        .select(APPROVAL_COLUMNS)
+        .eq("shop_id", shopId)
+        .order("created_at", { ascending: false }),
+    ]);
 
-    if (error) mapSupabaseConversationError(error, "listConversations");
-    const rows = (data as ConversationRow[] | null) ?? [];
+    if (convRes.error) mapSupabaseConversationError(convRes.error, "listConversations");
+    if (msgRes.error) mapSupabaseConversationError(msgRes.error, "fetchMessagesForConversations");
+    if (appRes.error) mapSupabaseConversationError(appRes.error, "fetchApprovalsForConversations");
+
+    const rows = (convRes.data as ConversationRow[] | null) ?? [];
     if (!rows.length) return [];
 
-    const ids = rows.map(row => row.id);
-    const [messageRows, approvalRows] = await Promise.all([
-      fetchMessagesForConversations(ids),
-      fetchApprovalsForConversations(ids),
-    ]);
+    const messageRows = (msgRes.data as MessageRow[] | null) ?? [];
+    const approvalRows = (appRes.data as AiApprovalRow[] | null) ?? [];
 
     const messagesByConv = new Map<string, MessageRow[]>();
     for (const msg of messageRows) {
