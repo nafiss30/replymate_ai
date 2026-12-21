@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle, Archive, Boxes, Check, Edit3, Grid2X2, List, Loader2,
-  PackagePlus, Plus, RefreshCw, RotateCcw, Search, Trash2, X,
+  PackagePlus, Plus, RefreshCw, RotateCcw, Search, Sparkles, Trash2, X,
 } from "lucide-react";
 import { api, ApiError, type ProductsSource } from "@/lib/api/client";
 import type { ProductInput, ProductUpdateInput, VariantCreateInput } from "@/lib/catalog";
@@ -88,12 +88,16 @@ function variantLabel(variant: ProductVariant): string {
   return parts.length ? parts.join(" · ") : variant.sku;
 }
 
-export function ProductManager() {
+export function ProductManager({ initialQuery = "" }: { initialQuery?: string }) {
   const [items, setItems] = useState<Product[]>([]);
   const [dataSource, setDataSource] = useState<ProductsSource>("supabase");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [semanticSearching, setSemanticSearching] = useState(Boolean(initialQuery));
+  const [semanticQuery, setSemanticQuery] = useState<string | null>(null);
+  const [semanticError, setSemanticError] = useState<string | null>(null);
+  const [semanticMatches, setSemanticMatches] = useState<Array<{ product: Product; similarity: number }> | null>(null);
   const [category, setCategory] = useState("All");
   const [statusFilter, setStatusFilter] = useState<"all" | ProductCatalogStatus>("all");
   const [stockFilter, setStockFilter] = useState<"all" | "in_stock" | "low_stock" | "out_of_stock">("all");
@@ -126,9 +130,65 @@ export function ProductManager() {
     [],
   );
 
+  const runSemanticSearch = useCallback(async (raw: string) => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      setSemanticQuery(null);
+      setSemanticMatches(null);
+      setSemanticError(null);
+      return;
+    }
+    setSemanticSearching(true);
+    setSemanticError(null);
+    try {
+      const result = await api.products.search(trimmed, 12);
+      setSemanticQuery(trimmed);
+      setSemanticMatches(result.matches);
+    } catch (error) {
+      setSemanticQuery(trimmed);
+      setSemanticMatches([]);
+      setSemanticError(errorMessage(error));
+    } finally {
+      setSemanticSearching(false);
+    }
+  }, []);
+
+  const clearSemanticSearch = () => {
+    setQuery("");
+    setSemanticQuery(null);
+    setSemanticMatches(null);
+    setSemanticError(null);
+  };
+
   useEffect(() => {
     void fetchItems();
   }, [fetchItems]);
+
+  useEffect(() => {
+    const trimmed = initialQuery.trim();
+    if (!trimmed) return;
+    let active = true;
+    api.products
+      .search(trimmed, 12)
+      .then(result => {
+        if (!active) return;
+        setSemanticQuery(trimmed);
+        setSemanticMatches(result.matches);
+        setSemanticError(null);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setSemanticQuery(trimmed);
+        setSemanticMatches([]);
+        setSemanticError(errorMessage(error));
+      })
+      .finally(() => {
+        if (active) setSemanticSearching(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [initialQuery]);
 
   const load = () => {
     setLoading(true);
@@ -147,7 +207,25 @@ export function ProductManager() {
     [items],
   );
 
+  const similarityById = useMemo(
+    () => new Map((semanticMatches ?? []).map(entry => [entry.product.id, entry.similarity])),
+    [semanticMatches],
+  );
+
   const filtered = useMemo(() => {
+    if (semanticMatches !== null) {
+      return semanticMatches
+        .map(entry => entry.product)
+        .filter(item => {
+          const catalogStatus = item.catalogStatus ?? "active";
+          if (category !== "All" && item.category !== category) return false;
+          if (statusFilter !== "all" && catalogStatus !== statusFilter) return false;
+          if (stockFilter === "in_stock" && item.stock <= 0) return false;
+          if (stockFilter === "low_stock" && item.status !== "Low stock") return false;
+          if (stockFilter === "out_of_stock" && item.stock > 0) return false;
+          return true;
+        });
+    }
     const q = query.trim().toLowerCase();
     return items.filter(item => {
       const catalogStatus = item.catalogStatus ?? "active";
@@ -160,7 +238,7 @@ export function ProductManager() {
       const variantText = item.variants.map(v => `${v.sku} ${v.colour} ${v.size}`).join(" ");
       return `${item.name} ${item.category} ${item.description} ${variantText}`.toLowerCase().includes(q);
     });
-  }, [items, query, category, statusFilter, stockFilter]);
+  }, [items, query, category, statusFilter, stockFilter, semanticMatches]);
 
   const syncSingleProduct = async (id: string) => {
     const fresh = await api.products.get(id);
@@ -403,15 +481,45 @@ export function ProductManager() {
 
       <Card className="mb-5 p-3 sm:p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative flex-1">
-            <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A8A29E]" />
-            <Input
-              value={query}
-              onChange={event => setQuery(event.target.value)}
-              placeholder="Search products, category, SKU, colour, or size…"
-              className="pl-10"
-            />
-          </div>
+          <form
+            onSubmit={event => {
+              event.preventDefault();
+              void runSemanticSearch(query);
+            }}
+            className="flex flex-1 items-center gap-2"
+          >
+            <div className="relative flex-1">
+              <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A8A29E]" />
+              <Input
+                value={query}
+                onChange={event => {
+                  const next = event.target.value;
+                  setQuery(next);
+                  if (semanticQuery !== null) {
+                    setSemanticQuery(null);
+                    setSemanticMatches(null);
+                    setSemanticError(null);
+                  }
+                }}
+                placeholder="Search products, Bangla/Roman Bangla, or synonyms…"
+                className="pl-10 pr-8"
+              />
+              {query ? (
+                <button
+                  type="button"
+                  aria-label="Clear product search"
+                  onClick={clearSemanticSearch}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A8A29E] hover:text-[#57534E]"
+                >
+                  <X size={15} />
+                </button>
+              ) : null}
+            </div>
+            <Button type="submit" variant="secondary" disabled={semanticSearching || !query.trim()} className="shrink-0">
+              {semanticSearching ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} className="text-[#EA580C]" />}
+              AI Search
+            </Button>
+          </form>
           <Select aria-label="Filter category" value={category} onChange={event => setCategory(event.target.value)} className="lg:w-40">
             {categories.map(item => <option key={item} value={item}>{item}</option>)}
           </Select>
@@ -433,6 +541,18 @@ export function ProductManager() {
           </div>
           <Button onClick={openAdd} disabled={loading || !!loadError}><PackagePlus size={16} />Add product</Button>
         </div>
+        {semanticQuery ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#FED7AA] bg-[#FFF7ED] px-3.5 py-2 text-xs">
+            <span className="font-semibold text-[#9A3412]">
+              {semanticError
+                ? `AI Search failed: ${semanticError}`
+                : `AI Search (pgvector): ${filtered.length} match${filtered.length === 1 ? "" : "es"} for "${semanticQuery}"`}
+            </span>
+            <button type="button" onClick={clearSemanticSearch} className="font-black text-[#EA580C] hover:underline">
+              Show all products
+            </button>
+          </div>
+        ) : null}
       </Card>
 
       {loading ? (
@@ -460,6 +580,9 @@ export function ProductManager() {
                       <ProductImage product={item} className="text-7xl transition group-hover:scale-110" />
                       <div className="absolute left-4 top-4 flex flex-wrap gap-1.5">
                         <Badge tone={item.status === "Out of stock" ? "dark" : item.status === "Low stock" ? "danger" : "orange"}>{item.status}</Badge>
+                        {similarityById.has(item.id) ? (
+                          <Badge tone="cream">{Math.round((similarityById.get(item.id) ?? 0) * 100)}% match</Badge>
+                        ) : null}
                         {catalogStatus !== "active" ? (
                           <Badge tone={catalogStatus === "archived" ? "dark" : "cream"}>{catalogStatusLabel(catalogStatus)}</Badge>
                         ) : null}

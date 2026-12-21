@@ -68,6 +68,14 @@ export const api = {
       request(`/api/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}/stock`, { method: "PATCH", body: JSON.stringify({ stock }) }),
     removeVariant: (productId: string, variantId: string): Promise<{ id: string }> =>
       request(`/api/products/${encodeURIComponent(productId)}/variants/${encodeURIComponent(variantId)}`, { method: "DELETE" }),
+    search: (query: string, limit = 8): Promise<{
+      query: string;
+      matches: Array<{ product: Product; similarity: number }>;
+      model?: string;
+      mode: "semantic" | "empty" | "unconfigured";
+    }> => request(`/api/products/search?q=${encodeURIComponent(query)}&limit=${encodeURIComponent(String(limit))}`),
+    reindex: (): Promise<{ shopId: string; model: string; indexed: number; cleared: number; skipped: number; failed: number }> =>
+      request("/api/products/reindex", { method: "POST" }),
   },
   policies: {
     list: (): Promise<Policy[]> => request("/api/policies"),

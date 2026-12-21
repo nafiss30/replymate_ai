@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { FormEvent, useState } from "react";
 import {
-  BarChart3, Bell, Boxes, ChevronDown, CloudSun, FileText, Inbox, LogOut,
+  BarChart3, Bell, Boxes, ChevronDown, CloudSun, FileText, Inbox, Loader2, LogOut,
   LayoutDashboard, Menu, MessageCircleMore, PackageCheck, Search, Settings, ShieldCheck, ShoppingCart, Sparkles, X,
 } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { api, ApiError } from "@/lib/api/client";
+import type { Product } from "@/types";
+import { cn, formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 export interface DashboardOwnerInfo {
@@ -92,8 +94,46 @@ export function DashboardShell({
   shop: DashboardShopInfo;
   children: React.ReactNode;
 }) {
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchResults, setSearchResults] = useState<Array<{ product: Product; similarity: number }>>([]);
+  const [lastSearchedQuery, setLastSearchedQuery] = useState("");
+
+  const handleHeaderSearch = async (event: FormEvent) => {
+    event.preventDefault();
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchOpen(false);
+      setSearchResults([]);
+      setSearchError(null);
+      return;
+    }
+    setSearching(true);
+    setSearchError(null);
+    setSearchOpen(true);
+    setLastSearchedQuery(trimmed);
+    try {
+      const response = await api.products.search(trimmed, 6);
+      setSearchResults(response.matches);
+    } catch (error) {
+      setSearchResults([]);
+      setSearchError(error instanceof ApiError ? error.message : "Product search failed. Please try again.");
+    } finally {
+      setSearching(false);
+    }
+  };
+
+  const openInProductsPage = () => {
+    const trimmed = searchQuery.trim();
+    setSearchOpen(false);
+    router.push(trimmed ? `/products?q=${encodeURIComponent(trimmed)}` : "/products");
+  };
+
   return (
     <div className="min-h-screen bg-[#FFF7ED]">
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block"><SidebarContent shop={shop} /></aside>
@@ -109,10 +149,91 @@ export function DashboardShell({
       <div className="lg:pl-64">
         <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-[#FED7AA]/80 bg-[#FFF7ED]/95 px-4 backdrop-blur sm:px-6 lg:h-20 lg:px-8">
           <Button variant="secondary" size="icon" className="lg:hidden" aria-label="Open navigation" onClick={() => { setMobileOpen(true); setNotificationsOpen(false); }}><Menu size={19} /></Button>
-          <div className="relative hidden max-w-md flex-1 sm:block">
-            <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A8A29E]" />
-            <input aria-label="Search dashboard" placeholder="Search conversations, orders, products…" className="focus-ring h-11 w-full rounded-xl border border-[#FED7AA] bg-white pl-10 pr-4 text-sm placeholder:text-[#A8A29E]" />
-          </div>
+          <form onSubmit={handleHeaderSearch} className="relative flex max-w-lg flex-1 items-center gap-2">
+            <div className="relative flex-1">
+              <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#A8A29E]" />
+              <input
+                aria-label="Search products with AI"
+                value={searchQuery}
+                onChange={event => {
+                  setSearchQuery(event.target.value);
+                  if (!event.target.value.trim()) {
+                    setSearchOpen(false);
+                    setSearchResults([]);
+                    setSearchError(null);
+                  }
+                }}
+                placeholder="Search products in English, Bangla, or Roman Bangla…"
+                className="focus-ring h-11 w-full rounded-xl border border-[#FED7AA] bg-white pl-10 pr-8 text-sm placeholder:text-[#A8A29E]"
+              />
+              {searchQuery ? (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setSearchQuery("");
+                    setSearchOpen(false);
+                    setSearchResults([]);
+                    setSearchError(null);
+                  }}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#A8A29E] hover:text-[#57534E]"
+                >
+                  <X size={15} />
+                </button>
+              ) : null}
+            </div>
+            <Button type="submit" size="sm" disabled={searching || !searchQuery.trim()} className="h-11 shrink-0 px-3.5">
+              {searching ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />}
+              <span className="hidden sm:inline">Search</span>
+            </Button>
+            {searchOpen ? (
+              <div className="absolute left-0 right-0 top-13 z-50 overflow-hidden rounded-2xl border border-[#FED7AA] bg-white shadow-[0_20px_55px_rgba(41,37,36,0.18)]">
+                <div className="flex items-center justify-between border-b border-[#FFEDD5] px-4 py-2.5">
+                  <p className="text-xs font-bold text-[#57534E]">
+                    {searching ? `Searching "${lastSearchedQuery}"…` : `AI Product Search · "${lastSearchedQuery}"`}
+                  </p>
+                  <button type="button" aria-label="Close search results" onClick={() => setSearchOpen(false)} className="rounded-lg p-1 text-[#78716C] hover:bg-[#FFF7ED]">
+                    <X size={14} />
+                  </button>
+                </div>
+                {searching ? (
+                  <div className="flex items-center gap-2 p-4 text-xs text-[#78716C]">
+                    <Loader2 size={14} className="animate-spin text-[#F97316]" />Searching catalog with pgvector…
+                  </div>
+                ) : searchError ? (
+                  <p className="p-4 text-xs font-semibold text-red-700">{searchError}</p>
+                ) : searchResults.length ? (
+                  <div className="max-h-72 divide-y divide-[#FFEDD5] overflow-y-auto">
+                    {searchResults.map(({ product, similarity }) => (
+                      <button
+                        key={product.id}
+                        type="button"
+                        onClick={openInProductsPage}
+                        className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition hover:bg-[#FFF7ED]"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-black text-[#171717]">{product.name}</p>
+                          <p className="mt-0.5 truncate text-xs text-[#78716C]">
+                            {product.category} · {product.stock} in stock · {Math.round(similarity * 100)}% match
+                          </p>
+                        </div>
+                        <span className="shrink-0 text-sm font-black text-[#EA580C]">{formatCurrency(product.price)}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="p-4 text-xs text-[#78716C]">No matching active products found in your shop.</p>
+                )}
+                <button
+                  type="button"
+                  onClick={openInProductsPage}
+                  className="block w-full border-t border-[#FFEDD5] bg-[#FFFDF9] px-4 py-2.5 text-center text-xs font-black text-[#C2410C] hover:bg-[#FFF7ED]"
+                >
+                  View results in Products
+                </button>
+              </div>
+            ) : null}
+          </form>
           <div className="ml-auto flex items-center gap-2">
             <div className="relative">
               <Button variant="secondary" size="icon" aria-label="Open notifications" aria-expanded={notificationsOpen} onClick={() => setNotificationsOpen(current => !current)} className="relative">
