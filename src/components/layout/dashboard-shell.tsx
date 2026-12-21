@@ -7,7 +7,7 @@ import {
   BarChart3, Bell, Boxes, ChevronDown, CloudSun, FileText, Inbox, Loader2, LogOut,
   LayoutDashboard, Menu, MessageCircleMore, PackageCheck, Search, Settings, ShieldCheck, ShoppingCart, Sparkles, X,
 } from "lucide-react";
-import { api, ApiError } from "@/lib/api/client";
+import { api, ApiError, clearApiClientCache } from "@/lib/api/client";
 import type { Product } from "@/types";
 import { cn, formatCurrency } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -40,10 +40,10 @@ function SidebarContent({ shop, onNavigate }: { shop: DashboardShopInfo; onNavig
   const pathname = usePathname();
   const router = useRouter();
   const logout = async () => {
+    clearApiClientCache();
     await fetch("/api/auth/logout", { method: "POST" });
     onNavigate?.();
-    router.push("/login");
-    router.refresh();
+    router.replace("/login");
   };
   return (
     <div className="flex h-full flex-col bg-[#171717] text-white">

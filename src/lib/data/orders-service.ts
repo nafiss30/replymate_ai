@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isValidUuid } from "@/lib/catalog";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
+import { formatBdDateTime } from "@/lib/utils";
 import type { SupabaseErrorLike, SupabaseQueryResult, SupabaseTableClient } from "@/lib/data/products-service";
 import { deliveryFeeForZone, orderPaymentStatuses, orderZones, paymentMethods } from "@/lib/operations";
 import type { Order, OrderItem, OrderPaymentMethod, OrderPaymentStatus, OrderStatus, Payment, PaymentStatus } from "@/types";
@@ -193,7 +194,7 @@ function mapPaymentStatusToLegacyBadge(method: DbPaymentMethod, status: OrderPay
 function formatDate(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleString("en-BD", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  return formatBdDateTime(date);
 }
 
 function parseVariantLabel(label: string | null): { colour: string; size: string } {

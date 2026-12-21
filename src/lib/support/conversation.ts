@@ -1,3 +1,4 @@
+import { formatBdTime } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Message, Sentiment } from "@/types";
 import { intentLabels, type SupportReplyResult } from "./types";
 
@@ -10,7 +11,7 @@ export interface TranscriptMessage {
   at: Date;
 }
 
-const timeLabel = (date: Date) => date.toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" });
+const timeLabel = (date: Date) => formatBdTime(date);
 
 function statusFor(result: SupportReplyResult): ConversationStatus {
   const intents = [result.analysis.intent, ...result.analysis.alsoAsks];

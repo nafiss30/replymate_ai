@@ -1,4 +1,5 @@
 import type { Product } from "@/types";
+import { detectSeasonalQuery, productMatchesSeason } from "./banglish";
 import { activeCatalogProducts, type FactLookup } from "./facts";
 import type { MessageAnalysis, SupportIntent, SupportLanguage } from "./types";
 
@@ -65,7 +66,7 @@ const keywordIntents: Array<[SupportIntent, RegExp]> = [
   ],
   [
     "product_advice",
-    /weather|summer|winter|hot weather|cold weather|suitable|comfortable|gorom|gorome|gorme|shite|sheet|bristi|porte parbo|pora jabe|porbo|গরম|গরমে|শীত|শীতে|বৃষ্টি|পরতে পারব|পরা যাবে|উপযোগী|আরামদায়ক/i,
+    /weather|summer|winter|hot weather|cold weather|suitable|comfortable|recommend|suggest|\b(gorom\s*kal|goromkal|goromer|gorome|gorme|gorom|grishmo|shit\s*kal|shitkal|shiter|shite|shit|sheet\s*kal|sheetkal|sheet|thanda|bristi|bristy|brishti|borsha|barsha|porte parbo|pora jabe|porbo|porar moto|konta bhalo|konta valo)\b|গরমকাল|গরমের|গরমে|গরম|গ্রীষ্ম|শীতকাল|শীতের|শীতে|শীত|ঠান্ডা|বৃষ্টি|বর্ষা|পরতে পারব|পরা যাবে|পরার মতো|উপযোগী|আরামদায়ক/i,
   ],
   [
     "price",
@@ -89,7 +90,7 @@ const colourWords: Record<string, string> = {
 };
 
 const SIZE = /\b(XXS|XS|S|M|L|XL|XXL|XXXL|2XL|3XL|[2-4]\d)\b/i;
-const ROMAN_BANGLA = /\b(ami|amake|apni|apnar|eta|eita|oita|er|ki|kivabe|kemon|koto|ache|chai|nibo|hobe|parbo|porbo|porte|pora|gorom|gorome|gorme|shite|sheet|bristi|dam|den|din|janan|bhai|apu|lagbe|nosto|bhul)\b/gi;
+const ROMAN_BANGLA = /\b(ami|amake|apni|apnar|eta|eita|oita|er|ki|kivabe|kemon|koto|ache|ase|chai|nibo|kinbo|hobe|parbo|porbo|porte|pora|gorom|gorome|gorme|goromer|goromkal|shit|shite|shiter|shitkal|sheet|thanda|kal|bristi|brishti|borsha|dam|den|din|dao|deben|janan|bhai|bhaiya|apu|lagbe|dorkar|nosto|bhul|jama|kapor|bhalo|valo|konta|dekhan|jonno)\b/gi;
 
 export function detectLanguage(text: string): SupportLanguage {
   const bangla = (text.match(/[ঀ-৿]/g) ?? []).length;
@@ -186,12 +187,36 @@ export function safePromptInjectionReply(language: SupportLanguage): string {
 }
 
 function productAdviceReply(analysis: MessageAnalysis, products: Product[], message: string): string | null {
-  const product = activeCatalogProducts(products).find(item => item.name.toLowerCase() === analysis.product?.toLowerCase());
+  const active = activeCatalogProducts(products);
+  const product = active.find(item => item.name.toLowerCase() === analysis.product?.toLowerCase());
+  const seasonTopic = detectSeasonalQuery(message);
+
+  // General seasonal recommendation when no single product was named (e.g. "shit kal er jonno ki ache?").
+  if (!product && seasonTopic) {
+    const seasonalMatches = active.filter(item => productMatchesSeason(item, seasonTopic) && item.stock > 0);
+    const labelEn = seasonTopic === "winter" ? "winter" : seasonTopic === "summer" ? "summer" : "rainy weather";
+    const labelBn = seasonTopic === "winter" ? "শীতকালের" : seasonTopic === "summer" ? "গরমকালের" : "বর্ষাকালের";
+
+    if (!seasonalMatches.length) {
+      return analysis.language === "en"
+        ? `We don't currently have specific ${labelEn} items in stock. Let us know what type of clothing you're looking for and our team can help.`
+        : `এই মুহূর্তে ${labelBn} জন্য নির্দিষ্ট কোনো product স্টকে নেই। আপনি কী ধরনের পোশাক খুঁজছেন জানালে আমাদের টিম সাহায্য করতে পারবে।`;
+    }
+
+    const summary = seasonalMatches
+      .slice(0, 3)
+      .map(item => `${item.name} (৳${item.price.toLocaleString("en-US")}, ${item.stock} in stock)`)
+      .join(", ");
+    return analysis.language === "en"
+      ? `For ${labelEn}, we currently have: ${summary}. Let us know which size or colour you'd like!`
+      : `${labelBn} জন্য আমাদের কাছে এখন আছে: ${summary}। কোন size বা colour দেখতে চান জানাবেন!`;
+  }
+
   if (!product) return null;
 
-  const asksHot = /hot|summer|gorom|gorome|gorme|গরম|গরমে/i.test(message);
-  const asksCold = /cold|winter|shite|sheet|শীত|শীতে/i.test(message);
-  const asksRain = /rain|rainy|monsoon|bristi|বৃষ্টি/i.test(message);
+  const asksHot = seasonTopic === "summer" || /hot|summer|gorom|gorome|gorme|গরম|গরমে/i.test(message);
+  const asksCold = seasonTopic === "winter" || /cold|winter|shit|shite|shiter|sheet|thanda|শীত|শীতে|ঠান্ডা/i.test(message);
+  const asksRain = seasonTopic === "monsoon" || /rain|rainy|monsoon|bristi|brishti|borsha|বৃষ্টি|বর্ষা/i.test(message);
   const tags = product.weatherTags.map(tag => tag.toLowerCase());
   const isWarm = product.warmth === "Warm" || product.season.toLowerCase().includes("winter") || tags.includes("cold");
   const isLight = product.warmth === "Light" || product.season.toLowerCase().includes("summer") || tags.some(tag => ["hot", "light", "humid"].includes(tag));

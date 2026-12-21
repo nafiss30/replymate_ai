@@ -1,4 +1,5 @@
 import { demoId, demoStore, findDemoIndex } from "@/lib/data/demo-store";
+import { formatBdTime } from "@/lib/utils";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
 import { productsDataSource, type OwnerRepoContext, type ProductsDataSource } from "@/lib/data/catalog-repository";
 import { calculateOrder, conversationInputSchema, conversationUpdateSchema, deliveryFeeForZone, manualPaymentInputSchema, orderInputSchema } from "@/lib/operations";
@@ -109,7 +110,7 @@ export async function createConversationMessage(
     id: demoId("msg"),
     sender: senderType,
     body,
-    time: new Date().toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" }),
+    time: formatBdTime(),
     createdAt: now(),
   };
   demoStore.conversations[index].messages.push(message);
@@ -155,7 +156,7 @@ export async function recordAiConversationTurn(
   if (index < 0) throw notFound("Conversation");
   const conv = demoStore.conversations[index];
   const customerMessageId = demoId("msg");
-  const time = new Date().toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" });
+  const time = formatBdTime();
   conv.messages.push({ id: customerMessageId, sender: "customer", body: params.customerBody, time });
   conv.preview = params.customerBody;
   conv.confidence = Math.round(params.result.analysis.confidence * 100);
@@ -209,7 +210,7 @@ export async function sendOwnerConversationReply(
     unread: 0,
     messages: [
       ...conv.messages.filter(message => !(message.sender === "ai" && message.time === "Draft")),
-      { id: demoId("shop"), sender: "shop", body, time: new Date().toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" }) },
+      { id: demoId("shop"), sender: "shop", body, time: formatBdTime() },
     ],
   });
 }
@@ -248,7 +249,7 @@ export async function approveAiDraft(
       id: demoId("shop"),
       sender: "shop",
       body: finalText,
-      time: new Date().toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" }),
+      time: formatBdTime(),
     };
     conv.messages.push(message);
     approval.decision = "approved";

@@ -19,6 +19,7 @@ import { Suspense, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { sanitizeRedirectPath } from "@/lib/auth/validation";
+import { clearApiClientCache } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 
@@ -65,6 +66,7 @@ function LoginFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showPassword, setShowPassword] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [serverError, setServerError] = useState(
     searchParams.get("error") === "auth_link_invalid"
       ? "That verification or password reset link is invalid or expired. Please try again."
@@ -85,6 +87,7 @@ function LoginFormContent() {
 
   const signIn = async (values: LoginValues) => {
     setServerError("");
+    clearApiClientCache();
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -95,6 +98,7 @@ function LoginFormContent() {
       setServerError(body?.message || "Sign in failed. Please try again.");
       return;
     }
+    setRedirecting(true);
     const target = sanitizeRedirectPath(searchParams.get("next"), "/dashboard");
     router.replace(target);
   };
@@ -206,8 +210,8 @@ function LoginFormContent() {
               {errors.password ? <p className="mt-2 text-sm font-semibold text-[#C2410C]">{errors.password.message}</p> : null}
             </div>
 
-            <Button type="submit" size="lg" className="w-full" disabled={isSubmitting}>
-              {isSubmitting ? "Signing in…" : "Sign in to dashboard"}
+            <Button type="submit" size="lg" className="w-full" disabled={isSubmitting || redirecting}>
+              {redirecting ? "Opening dashboard…" : isSubmitting ? "Signing in…" : "Sign in to dashboard"}
             </Button>
           </form>
         </div>

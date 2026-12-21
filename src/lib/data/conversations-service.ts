@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isValidUuid } from "@/lib/catalog";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
+import { formatBdDate, formatBdTime } from "@/lib/utils";
 import type { SupabaseErrorLike, SupabaseTableClient } from "@/lib/data/products-service";
 import { intentLabels, type Fact, type SupportReplyResult } from "@/lib/support/types";
 import type {
@@ -161,7 +162,7 @@ function initialsOf(name: string): string {
 function formatMessageTime(iso: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  return date.toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" });
+  return formatBdTime(date);
 }
 
 function formatUpdatedAt(iso: string | null | undefined): string {
@@ -173,7 +174,7 @@ function formatUpdatedAt(iso: string | null | undefined): string {
   if (diffMin < 60) return `${diffMin} min ago`;
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr} hr ago`;
-  return date.toLocaleDateString("en-BD", { month: "short", day: "numeric" });
+  return formatBdDate(date);
 }
 
 function normalizeChannelToDb(channel: string): DbConversationChannel {

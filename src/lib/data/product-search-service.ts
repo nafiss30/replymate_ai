@@ -13,6 +13,7 @@ import {
   createProductRepository,
   type SupabaseErrorLike,
 } from "@/lib/data/products-service";
+import { expandBanglishSearchQuery } from "@/lib/support/banglish";
 import type { Product } from "@/types";
 
 export const DEFAULT_SEMANTIC_MATCH_COUNT = 5;
@@ -192,7 +193,8 @@ export function createProductSearchRepository(
     const limit = Math.max(1, Math.min(20, Math.floor(options.limit ?? DEFAULT_SEMANTIC_MATCH_COUNT)));
     const threshold = Math.max(-1, Math.min(1, options.threshold ?? DEFAULT_SEMANTIC_MATCH_THRESHOLD));
 
-    const { vector, model } = await embedText(query, { taskType: "RETRIEVAL_QUERY" });
+    const enrichedQuery = expandBanglishSearchQuery(query);
+    const { vector, model } = await embedText(enrichedQuery, { taskType: "RETRIEVAL_QUERY" });
     const formatted = formatPgVector(vector, dimensions);
 
     const { data, error } = await client.rpc<SemanticRpcRow[]>("search_products_semantic", {

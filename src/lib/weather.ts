@@ -8,8 +8,18 @@ const REQUEST_TIMEOUT_MS = 10_000;
 
 type GeocodingResponse = { results?: Array<{ name: string; admin1?: string; country?: string; latitude: number; longitude: number }> };
 type ForecastResponse = {
-  current?: { temperature_2m?: number; apparent_temperature?: number; weather_code?: number };
-  hourly?: { precipitation_probability?: number[] };
+  timezone?: string;
+  current?: {
+    time?: string;
+    temperature_2m?: number;
+    apparent_temperature?: number;
+    relative_humidity_2m?: number;
+    weather_code?: number;
+  };
+  hourly?: {
+    time?: string[];
+    precipitation_probability?: number[];
+  };
 };
 
 const weatherConditions: Record<number, string> = {
@@ -55,14 +65,29 @@ export async function recommendForCity(rawCity: unknown, ownerCtx?: OwnerRepoCon
 
   const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
   forecastUrl.search = new URLSearchParams({
-    latitude: String(place.latitude), longitude: String(place.longitude),
-    current: "temperature_2m,apparent_temperature,weather_code",
-    hourly: "precipitation_probability", forecast_days: "1", timezone: "auto",
+    latitude: String(place.latitude),
+    longitude: String(place.longitude),
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code",
+    hourly: "precipitation_probability",
+    forecast_days: "1",
+    timezone: "auto",
   }).toString();
   const forecast = await fetchJson<ForecastResponse>(forecastUrl);
   const temperature = Math.round(forecast.current?.temperature_2m ?? 0);
   const feelsLike = Math.round(forecast.current?.apparent_temperature ?? temperature);
-  const chanceOfRain = Math.round(Math.max(0, ...(forecast.hourly?.precipitation_probability ?? [0])));
+  const humidity =
+    typeof forecast.current?.relative_humidity_2m === "number"
+      ? Math.round(forecast.current.relative_humidity_2m)
+      : undefined;
+
+  // Use rain probability for the current + next 6 hours rather than already-passed hours of the day.
+  const hourlyTimes = forecast.hourly?.time ?? [];
+  const hourlyProbs = forecast.hourly?.precipitation_probability ?? [];
+  const currentTimePrefix = (forecast.current?.time ?? "").slice(0, 13);
+  const startIdx = currentTimePrefix ? Math.max(0, hourlyTimes.findIndex(t => t.startsWith(currentTimePrefix))) : 0;
+  const upcomingProbs = hourlyProbs.slice(startIdx, startIdx + 6);
+  const chanceOfRain = Math.round(Math.max(0, ...(upcomingProbs.length ? upcomingProbs : [0])));
+
   const tags = weatherTags(temperature, chanceOfRain);
   const products = await listProducts({}, ownerCtx);
   const productIds = products
@@ -71,14 +96,17 @@ export async function recommendForCity(rawCity: unknown, ownerCtx?: OwnerRepoCon
     .sort((a, b) => b.score - a.score)
     .slice(0, 6)
     .map(item => item.id);
-  const label = [place.name, place.admin1].filter(Boolean).join(", ");
+  const label = [place.name, place.admin1, place.country].filter(Boolean).slice(0, 2).join(", ");
 
   return {
     city: label,
     temperature,
     feelsLike,
+    humidity,
     condition: weatherConditions[forecast.current?.weather_code ?? -1] ?? "Current conditions",
     chanceOfRain,
+    observedAt: new Date().toISOString(),
+    timezone: forecast.timezone,
     tags,
     productIds,
   };

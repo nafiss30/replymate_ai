@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { Suspense } from "react";
 import { ArrowRight, Bot, MessageSquareText, Package, ShoppingCart, Sparkles, TriangleAlert } from "lucide-react";
 import { HttpError } from "@/lib/api/route-helpers";
-import { requireAuthenticatedOwner } from "@/lib/auth/owner-context";
+import { requireAuthenticatedOwner, type AuthenticatedOwnerContext } from "@/lib/auth/owner-context";
 import { computeAnalyticsOverview, listConversations, listOrders } from "@/lib/data/operations-repository";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,15 +19,26 @@ const steps = [
   { icon: Package, title: "Manage orders", description: "Track fulfilment and payments.", href: "/orders" },
 ];
 
-export default async function DashboardPage() {
-  let ctx;
-  try {
-    ctx = await requireAuthenticatedOwner();
-  } catch (error) {
-    if (error instanceof HttpError && error.status === 401) redirect("/login");
-    throw error;
-  }
+function DashboardLiveSkeleton() {
+  return (
+    <div className="animate-pulse space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {[1, 2, 3, 4].map(item => (
+          <Card key={item} className="h-28 p-5">
+            <div className="h-3 w-24 rounded bg-[#FFEDD5]" />
+            <div className="mt-5 h-8 w-16 rounded-lg bg-[#FED7AA]" />
+          </Card>
+        ))}
+      </div>
+      <div className="grid gap-5 xl:grid-cols-[1fr_1.2fr]">
+        <Card className="h-64 p-5"><div className="h-4 w-40 rounded bg-[#FFEDD5]" /></Card>
+        <Card className="h-64 p-5"><div className="h-4 w-40 rounded bg-[#FFEDD5]" /></Card>
+      </div>
+    </div>
+  );
+}
 
+async function DashboardLiveMetrics({ ctx }: { ctx: AuthenticatedOwnerContext }) {
   const [conversations, orders] = await Promise.all([
     listConversations(ctx),
     listOrders(ctx),
@@ -40,27 +52,7 @@ export default async function DashboardPage() {
   ] as const;
 
   return (
-    <div className="animate-fade-in">
-      <PageHeader
-        eyebrow={`${ctx.shop.name} · RLS protected`}
-        title={`Welcome, ${ctx.owner.name}`}
-        description="Every value below is loaded strictly from your authenticated shop in Supabase."
-        actions={<Link href="/inbox" className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#F97316] px-4 text-sm font-semibold text-white">Review inbox <ArrowRight size={16} /></Link>}
-      />
-      <section className="mb-6">
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {steps.map((step, index) => (
-            <Link key={step.title} href={step.href} className="flex items-start gap-3 rounded-2xl border border-[#FED7AA] bg-white p-4">
-              <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><step.icon size={17} /></span>
-              <span>
-                <span className="text-[10px] font-black uppercase text-[#C2410C]">Step {index + 1}</span>
-                <b className="block text-sm">{step.title}</b>
-                <span className="text-xs text-[#78716C]">{step.description}</span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </section>
+    <>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {stats.map(([label, value, Icon]) => (
           <Card key={label} className="p-5">
@@ -116,6 +108,44 @@ export default async function DashboardPage() {
           <p className="text-sm text-[#D6D3D1]">Average confidence {analytics.totals.averageConfidence}% · {analytics.totals.complaints} complaints need attention</p>
         </div>
       </Card>
+    </>
+  );
+}
+
+export default async function DashboardPage() {
+  let ctx;
+  try {
+    ctx = await requireAuthenticatedOwner();
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 401) redirect("/login");
+    throw error;
+  }
+
+  return (
+    <div className="animate-fade-in">
+      <PageHeader
+        eyebrow={`${ctx.shop.name} · RLS protected`}
+        title={`Welcome, ${ctx.owner.name}`}
+        description="Every value below is loaded strictly from your authenticated shop in Supabase."
+        actions={<Link href="/inbox" className="inline-flex h-11 items-center gap-2 rounded-xl bg-[#F97316] px-4 text-sm font-semibold text-white">Review inbox <ArrowRight size={16} /></Link>}
+      />
+      <section className="mb-6">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {steps.map((step, index) => (
+            <Link key={step.title} href={step.href} className="flex items-start gap-3 rounded-2xl border border-[#FED7AA] bg-white p-4">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><step.icon size={17} /></span>
+              <span>
+                <span className="text-[10px] font-black uppercase text-[#C2410C]">Step {index + 1}</span>
+                <b className="block text-sm">{step.title}</b>
+                <span className="text-xs text-[#78716C]">{step.description}</span>
+              </span>
+            </Link>
+          ))}
+        </div>
+      </section>
+      <Suspense fallback={<DashboardLiveSkeleton />}>
+        <DashboardLiveMetrics ctx={ctx} />
+      </Suspense>
     </div>
   );
 }

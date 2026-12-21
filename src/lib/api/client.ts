@@ -16,19 +16,83 @@ export class ApiError extends Error {
   }
 }
 
+interface CachedGetEntry {
+  data: unknown;
+  sourceHeader: string | null;
+  expiresAt: number;
+}
+
+const CLIENT_GET_CACHE_TTL_MS = 25_000;
+const clientGetCache = new Map<string, CachedGetEntry>();
+const inFlightGets = new Map<string, Promise<{ data: unknown; sourceHeader: string | null }>>();
+
+/** Clears all browser-side GET cache entries (called on logout, login, and any data mutation). */
+export function clearApiClientCache(): void {
+  clientGetCache.clear();
+  inFlightGets.clear();
+}
+
 async function requestWithResponse<T>(path: string, init?: RequestInit): Promise<{ data: T; response: Response }> {
-  const response = await fetch(path, {
-    ...init,
-    credentials: "same-origin",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json", ...init?.headers },
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) {
-    const error = body as { message?: string; details?: unknown } | null;
-    throw new ApiError(error?.message || "Request failed", response.status, error?.details);
+  const method = (init?.method ?? "GET").toUpperCase();
+  const isCacheableGet = method === "GET" && !path.startsWith("/api/products/search") && !path.startsWith("/api/checkout-links/");
+
+  if (method !== "GET") {
+    // Any mutation immediately invalidates cached GET responses so UI always shows fresh persisted state.
+    clientGetCache.clear();
+  } else if (isCacheableGet) {
+    const cached = clientGetCache.get(path);
+    if (cached && Date.now() < cached.expiresAt) {
+      const headers = new Headers();
+      if (cached.sourceHeader) headers.set("X-ReplyMate-Data-Source", cached.sourceHeader);
+      return { data: cached.data as T, response: new Response(null, { status: 200, headers }) };
+    }
+    const pending = inFlightGets.get(path);
+    if (pending) {
+      const resolved = await pending;
+      const headers = new Headers();
+      if (resolved.sourceHeader) headers.set("X-ReplyMate-Data-Source", resolved.sourceHeader);
+      return { data: resolved.data as T, response: new Response(null, { status: 200, headers }) };
+    }
   }
-  return { data: body as T, response };
+
+  const runFetch = async () => {
+    const response = await fetch(path, {
+      ...init,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) {
+      const error = body as { message?: string; details?: unknown } | null;
+      throw new ApiError(error?.message || "Request failed", response.status, error?.details);
+    }
+    return { data: body as T, response };
+  };
+
+  if (!isCacheableGet) {
+    return runFetch();
+  }
+
+  const promise = runFetch()
+    .then(({ data, response }) => {
+      const sourceHeader = response.headers.get("X-ReplyMate-Data-Source");
+      clientGetCache.set(path, {
+        data,
+        sourceHeader,
+        expiresAt: Date.now() + CLIENT_GET_CACHE_TTL_MS,
+      });
+      return { data: data as unknown, sourceHeader };
+    })
+    .finally(() => {
+      inFlightGets.delete(path);
+    });
+
+  inFlightGets.set(path, promise);
+  const resolved = await promise;
+  const headers = new Headers();
+  if (resolved.sourceHeader) headers.set("X-ReplyMate-Data-Source", resolved.sourceHeader);
+  return { data: resolved.data as T, response: new Response(null, { status: 200, headers }) };
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

@@ -18,6 +18,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { clearApiClientCache } from "@/lib/api/client";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/field";
 
@@ -48,6 +49,7 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [serverError, setServerError] = useState("");
   const [verificationNotice, setVerificationNotice] = useState("");
+  const [redirecting, setRedirecting] = useState(false);
 
   const {
     register,
@@ -68,6 +70,7 @@ export default function SignupPage() {
   const createAccount = async (values: SignupValues) => {
     setServerError("");
     setVerificationNotice("");
+    clearApiClientCache();
     try {
       const response = await fetch("/api/auth/signup", {
         method: "POST",
@@ -97,6 +100,7 @@ export default function SignupPage() {
         return;
       }
 
+      setRedirecting(true);
       router.replace("/dashboard");
     } catch {
       setServerError("Could not reach the server. Check your connection and try again.");
@@ -214,8 +218,8 @@ export default function SignupPage() {
                   {errors.confirmPassword ? <p className="mt-1.5 text-xs font-semibold text-[#C2410C]">{errors.confirmPassword.message}</p> : null}
                 </div>
 
-                <Button type="submit" size="lg" className="w-full sm:col-span-2" disabled={isSubmitting}>
-                  {isSubmitting ? "Creating account…" : "Create owner account"}
+                <Button type="submit" size="lg" className="w-full sm:col-span-2" disabled={isSubmitting || redirecting}>
+                  {redirecting ? "Opening dashboard…" : isSubmitting ? "Creating account…" : "Create owner account"}
                 </Button>
               </form>
             )}

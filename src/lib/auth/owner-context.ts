@@ -37,6 +37,45 @@ function initialsFrom(name: string): string {
  * Resolves the authenticated Supabase user and their owned shop strictly via
  * the user-scoped RLS Supabase client (never using server admin secret keys or browser shop_id).
  */
+const OWNER_WORKSPACE_CACHE_TTL_MS = 120_000;
+
+interface CachedWorkspace {
+  owner: AuthenticatedOwnerContext["owner"];
+  shop: AuthenticatedOwnerContext["shop"];
+  expiresAt: number;
+}
+
+const globalForWorkspaceCache = globalThis as typeof globalThis & {
+  __replyMateWorkspaceCache?: Map<string, CachedWorkspace>;
+};
+const workspaceCache = (globalForWorkspaceCache.__replyMateWorkspaceCache ??= new Map());
+
+function getCachedWorkspace(userId: string): CachedWorkspace | null {
+  const entry = workspaceCache.get(userId);
+  if (!entry) return null;
+  if (Date.now() > entry.expiresAt) {
+    workspaceCache.delete(userId);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedWorkspace(
+  userId: string,
+  owner: AuthenticatedOwnerContext["owner"],
+  shop: AuthenticatedOwnerContext["shop"],
+): void {
+  // Bound memory in long-lived server processes.
+  if (workspaceCache.size > 500) {
+    workspaceCache.clear();
+  }
+  workspaceCache.set(userId, {
+    owner,
+    shop,
+    expiresAt: Date.now() + OWNER_WORKSPACE_CACHE_TTL_MS,
+  });
+}
+
 async function loadAuthenticatedOwner(): Promise<AuthenticatedOwnerContext> {
   const supabase = await createServerSupabaseClient();
 
@@ -65,6 +104,18 @@ async function loadAuthenticatedOwner(): Promise<AuthenticatedOwnerContext> {
     userId = user.id;
     userEmail = user.email;
     meta = (user.user_metadata ?? {}) as Record<string, unknown>;
+  }
+
+  // Fast path: reuse verified owner/shop metadata on warm server instances.
+  // Every business DB query still runs through this request's RLS-enforced supabase client.
+  const cached = getCachedWorkspace(userId);
+  if (cached && cached.owner.email === userEmail) {
+    return {
+      supabase: supabase as unknown as SupabaseRpcTableClient,
+      user: { id: userId, email: userEmail },
+      owner: cached.owner,
+      shop: cached.shop,
+    };
   }
 
   const fallbackName =
@@ -125,6 +176,21 @@ async function loadAuthenticatedOwner(): Promise<AuthenticatedOwnerContext> {
   }
 
   const ownerName = profile?.full_name?.trim() || fallbackName;
+  const ownerInfo: AuthenticatedOwnerContext["owner"] = {
+    id: userId,
+    email: userEmail,
+    name: ownerName,
+    initials: initialsFrom(ownerName),
+    phone: profile?.phone ?? fallbackPhone,
+  };
+  const shopInfo: AuthenticatedOwnerContext["shop"] = {
+    id: shop.id,
+    name: shop.name,
+    slug: shop.slug,
+    phone: shop.phone,
+  };
+
+  setCachedWorkspace(userId, ownerInfo, shopInfo);
 
   return {
     supabase: supabase as unknown as SupabaseRpcTableClient,
@@ -132,19 +198,8 @@ async function loadAuthenticatedOwner(): Promise<AuthenticatedOwnerContext> {
       id: userId,
       email: userEmail,
     },
-    owner: {
-      id: userId,
-      email: userEmail,
-      name: ownerName,
-      initials: initialsFrom(ownerName),
-      phone: profile?.phone ?? fallbackPhone,
-    },
-    shop: {
-      id: shop.id,
-      name: shop.name,
-      slug: shop.slug,
-      phone: shop.phone,
-    },
+    owner: ownerInfo,
+    shop: shopInfo,
   };
 }
 

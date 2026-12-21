@@ -3,6 +3,7 @@ import { getConversation, upsertConversation } from "@/lib/data/operations-repos
 import { HttpError } from "@/lib/api/route-helpers";
 import { handleCustomerMessage } from "@/lib/support/pipeline";
 import { intentLabels } from "@/lib/support/types";
+import { formatBdTime } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Message, Sentiment } from "@/types";
 
 const GRAPH_VERSION = process.env.META_GRAPH_VERSION || "v27.0";
@@ -75,7 +76,7 @@ async function existingConversation(id: string): Promise<Conversation | null> {
   }
 }
 
-const timeLabel = (timestamp?: number) => new Date(timestamp ?? Date.now()).toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" });
+const timeLabel = (timestamp?: number) => formatBdTime(timestamp ?? Date.now());
 
 function heldStatus(intent: string): ConversationStatus {
   if (intent === "complaint") return "Complaint";

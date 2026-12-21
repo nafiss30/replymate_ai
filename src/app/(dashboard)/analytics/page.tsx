@@ -6,7 +6,7 @@ import { analyticsOverview } from "@/lib/data/operations-repository";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
-import { formatCurrency } from "@/lib/utils";
+import { formatBdDateTime, formatCurrency } from "@/lib/utils";
 
 export const dynamic = "force-dynamic";
 
@@ -32,7 +32,7 @@ export default async function AnalyticsPage() {
         eyebrow="Live operational data"
         title="Analytics"
         description="Calculated from your authenticated shop's conversation and order records in Supabase."
-        actions={<Badge tone="orange">Updated {new Date(analytics.generatedAt).toLocaleTimeString("en-BD")}</Badge>}
+        actions={<Badge tone="orange">Updated {formatBdDateTime(analytics.generatedAt)} (BST)</Badge>}
       />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {metrics.map(metric => (

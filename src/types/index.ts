@@ -179,8 +179,11 @@ export interface WeatherRecommendation {
   city: string;
   temperature: number;
   feelsLike: number;
+  humidity?: number;
   condition: string;
   chanceOfRain: number;
+  observedAt?: string;
+  timezone?: string;
   tags: string[];
   productIds: string[];
 }

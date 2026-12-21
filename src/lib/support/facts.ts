@@ -1,4 +1,5 @@
 import type { Order, Policy, PolicyType, Product } from "@/types";
+import { detectSeasonalQuery, productMatchesSeason } from "./banglish";
 import type { Fact, MessageAnalysis, SupportIntent } from "./types";
 
 // Deterministic fact lookup. The reply generator may only state what is in the returned facts.
@@ -55,7 +56,7 @@ function productFacts(product: Product, size: string | null, colour: string | nu
     {
       id: `product:${product.id}`,
       source: "product",
-      text: `Product "${product.name}" (${product.category}): base price ${product.price} BDT. Sizes: ${product.sizes.join(", ") || "not listed"}. Colours: ${product.colours.join(", ") || "not listed"}. Total stock: ${product.stock} units (${product.status}).${product.description ? ` Description: ${product.description}` : ""}${product.fabric ? ` Fabric: ${product.fabric}.` : ""}`,
+      text: `Product "${product.name}" (${product.category}; Season: ${product.season}; Warmth: ${product.warmth}): base price ${product.price} BDT. Sizes: ${product.sizes.join(", ") || "not listed"}. Colours: ${product.colours.join(", ") || "not listed"}. Total stock: ${product.stock} units (${product.status}).${product.description ? ` Description: ${product.description}` : ""}${product.fabric ? ` Fabric: ${product.fabric}.` : ""}`,
     },
   ];
   for (const variant of product.variants) {
@@ -145,14 +146,39 @@ export function lookupFacts(
         .slice(0, 3);
 
       if (!analysis.product) {
-        if (verifiedSemantic.length) {
-          for (const product of verifiedSemantic) facts.push(...productFacts(product, analysis.size, analysis.colour));
+        const seasonalTopic = detectSeasonalQuery(latestText);
+        const seasonalMatches = seasonalTopic
+          ? activeCatalogProducts(data.products)
+              .filter(p => productMatchesSeason(p, seasonalTopic))
+              .sort((a, b) => b.stock - a.stock)
+              .slice(0, 4)
+          : [];
+        const chosen = seasonalMatches.length ? seasonalMatches : verifiedSemantic;
+        if (chosen.length) {
+          for (const product of chosen) facts.push(...productFacts(product, analysis.size, analysis.colour));
+        } else if (seasonalTopic) {
+          const availableSummary = activeCatalogProducts(data.products)
+            .slice(0, 5)
+            .map(p => `${p.name} (${p.season}, ${p.warmth}, ${p.stock} in stock)`)
+            .join("; ");
+          facts.push({
+            id: `season:${seasonalTopic}:none`,
+            source: "lookup",
+            text: `No active ${seasonalTopic} clothing items are currently listed in this shop.${availableSummary ? ` Active catalog items right now: ${availableSummary}.` : " The catalog currently has no active products."}`,
+          });
         } else {
           missing.push("Which product the customer means (ask for the product name)");
         }
       } else {
         const directMatches = matchProducts(analysis.product, data.products);
-        const matches = directMatches.length ? directMatches : verifiedSemantic;
+        const seasonalTopic = detectSeasonalQuery(latestText);
+        const seasonalMatches = !directMatches.length && seasonalTopic
+          ? activeCatalogProducts(data.products)
+              .filter(p => productMatchesSeason(p, seasonalTopic))
+              .sort((a, b) => b.stock - a.stock)
+              .slice(0, 4)
+          : [];
+        const matches = directMatches.length ? directMatches : (verifiedSemantic.length ? verifiedSemantic : seasonalMatches);
         if (!matches.length) gaps.push(`No catalog product matches "${analysis.product}"`);
         for (const product of matches) facts.push(...productFacts(product, analysis.size, analysis.colour));
       }

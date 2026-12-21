@@ -9,6 +9,7 @@ import {
   variantUpdateSchema,
 } from "@/lib/catalog";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
+import { inferClothingAttributes } from "@/lib/support/banglish";
 import type { Product, ProductCatalogStatus, ProductVariant } from "@/types";
 
 export interface ProductRow {
@@ -176,6 +177,12 @@ export function serializeProductRow(row: ProductRow, variantRows: ProductVariant
   const colours = Array.from(new Set(variants.map(variant => variant.colour).filter(Boolean)));
   const basePrice = toNumber(row.base_price);
 
+  const inferred = inferClothingAttributes({
+    name: row.name,
+    category: row.category || "Uncategorized",
+    description: row.description ?? "",
+  });
+
   return {
     id: row.id,
     name: row.name,
@@ -187,10 +194,10 @@ export function serializeProductRow(row: ProductRow, variantRows: ProductVariant
     colours,
     stock: totalStock,
     category: row.category || "Uncategorized",
-    fabric: "",
-    season: "All season",
-    warmth: "Light",
-    weatherTags: [],
+    fabric: inferred.fabric,
+    season: inferred.season,
+    warmth: inferred.warmth,
+    weatherTags: inferred.weatherTags,
     status: productStatus(totalStock),
     catalogStatus: row.status,
     variants,

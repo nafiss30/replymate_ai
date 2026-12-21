@@ -7,6 +7,7 @@ import { verifyMessengerSignature } from "../src/lib/integrations/messenger";
 import { detectLanguage } from "../src/lib/support/rules";
 import { handleCustomerMessage } from "../src/lib/support/pipeline";
 import { SupabaseConfigError, validateDemoShopId, validateSupabasePublishableKey, validateSupabaseSecretKey, validateSupabaseUrl } from "../src/lib/supabase/validation";
+import { formatBdDate, formatBdDateTime, formatBdTime } from "../src/lib/utils";
 
 process.env.NEXT_PUBLIC_DEMO_MODE = "true";
 
@@ -117,4 +118,17 @@ test("Gemini draft failure labels the rules template correctly", async () => {
     if (previousKey === undefined) delete process.env.GEMINI_API_KEY;
     else process.env.GEMINI_API_KEY = previousKey;
   }
+});
+
+test("date and time formatters always render Bangladesh Standard Time (Asia/Dhaka, UTC+6)", () => {
+  // 2026-12-21T15:30:00Z must always format as 9:30 pm on Dec 21, 2026 in Asia/Dhaka (even on UTC servers)
+  const utcIso = "2026-12-21T15:30:00.000Z";
+  assert.match(formatBdTime(utcIso), /9:30\s*pm/i);
+  assert.match(formatBdDate(utcIso), /21\s*Dec|Dec\s*21/i);
+  assert.match(formatBdDateTime(utcIso), /2026.*9:30\s*pm/i);
+
+  // Midnight boundary check: 2026-12-21T19:00:00Z is already Dec 22, 1:00 am in Dhaka
+  const nextDayInDhaka = "2026-12-21T19:00:00.000Z";
+  assert.match(formatBdTime(nextDayInDhaka), /1:00\s*am/i);
+  assert.match(formatBdDate(nextDayInDhaka), /22\s*Dec|Dec\s*22/i);
 });

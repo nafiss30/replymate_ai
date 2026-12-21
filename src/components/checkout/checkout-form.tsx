@@ -7,7 +7,7 @@ import type { CheckoutSession, Order } from "@/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Label } from "@/components/ui/field";
-import { formatCurrency } from "@/lib/utils";
+import { formatBdDateTime, formatCurrency } from "@/lib/utils";
 
 export function CheckoutForm({ session, token }: { session: CheckoutSession; token: string }) {
   const [transactionId, setTransactionId] = useState("");
@@ -55,7 +55,7 @@ export function CheckoutForm({ session, token }: { session: CheckoutSession; tok
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#F97316] text-white"><PackageCheck size={19} /></span>
           <div>
             <p className="font-black">ReplyMate Checkout</p>
-            <p className="text-xs text-[#78716C]">Signed link expires {new Date(session.expiresAt).toLocaleString("en-BD")}</p>
+            <p className="text-xs text-[#78716C]">Signed link expires {formatBdDateTime(session.expiresAt)} (BST)</p>
           </div>
         </div>
       </div>

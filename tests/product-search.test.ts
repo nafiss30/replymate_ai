@@ -17,6 +17,8 @@ import type { SupabaseRpcTableClient } from "../src/lib/data/orders-service";
 import { createProductRepository } from "../src/lib/data/products-service";
 import { createProductSearchRepository } from "../src/lib/data/product-search-service";
 import { runSupportPipeline } from "../src/lib/support/pipeline";
+import { detectSeasonalQuery, expandBanglishSearchQuery, inferClothingAttributes } from "../src/lib/support/banglish";
+import { classifyWithRules } from "../src/lib/support/rules";
 import type { Product } from "../src/types";
 
 const SHOP_A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -541,4 +543,93 @@ test("Gemini support pipeline uses semantic retrieval as optional context while 
     },
   );
   assert.equal(fallbackRes.decision, "needs_approval");
+});
+
+test("Banglish seasonal queries (shit kal, gorom kal, borsha) expand cleanly and ground winter/summer product recommendations", async () => {
+  assert.equal(detectSeasonalQuery("shit kal er jonno ki kapor ache?"), "winter");
+  assert.equal(detectSeasonalQuery("gorom kal er jonno kon jama bhalo hobe?"), "summer");
+  assert.equal(detectSeasonalQuery("borsha te porar moto kichu ache?"), "monsoon");
+
+  const expandedWinter = expandBanglishSearchQuery("shit kal er jonno kalo jama");
+  assert.match(expandedWinter, /winter/i);
+  assert.match(expandedWinter, /black/i);
+
+  const expandedSummer = expandBanglishSearchQuery("gorom kal er kapor");
+  assert.match(expandedSummer, /summer/i);
+  assert.match(expandedSummer, /cotton/i);
+
+  const winterAttr = inferClothingAttributes({ name: "Oversized Fleece Hoodie", category: "Hoodies", description: "Brushed heavyweight fleece" });
+  assert.equal(winterAttr.season, "Winter");
+  assert.equal(winterAttr.warmth, "Warm");
+
+  const summerAttr = inferClothingAttributes({ name: "Breathable Cotton Tee", category: "T-Shirts", description: "Light combed cotton" });
+  assert.equal(summerAttr.season, "Summer");
+  assert.equal(summerAttr.warmth, "Light");
+
+  const hoodie: Product = {
+    id: "p-winter",
+    name: "Midnight Oversized Hoodie",
+    category: "Hoodies",
+    price: 1850,
+    stock: 10,
+    sizes: ["L"],
+    colours: ["Black"],
+    status: "Active",
+    catalogStatus: "active",
+    description: "Warm winter fleece hoodie",
+    image: "",
+    emoji: "🧥",
+    ...winterAttr,
+    variants: [{ id: "v-w", sku: "MOH-BLK-L", colour: "Black", size: "L", stock: 10, price: 1850 }],
+  };
+  const tee: Product = {
+    id: "p-summer",
+    name: "Airy Cotton Summer Tee",
+    category: "T-Shirts",
+    price: 790,
+    stock: 15,
+    sizes: ["M"],
+    colours: ["White"],
+    status: "Active",
+    catalogStatus: "active",
+    description: "Light breathable summer cotton t-shirt",
+    image: "",
+    emoji: "👕",
+    ...summerAttr,
+    variants: [{ id: "v-s", sku: "ACST-WHT-M", colour: "White", size: "M", stock: 15, price: 790 }],
+  };
+
+  // Rules fallback must classify both "shit kal" and "gorom kal" as product_advice in Bangla
+  const winterRule = classifyWithRules("shit kal er jonno ki ache?", [], [hoodie, tee]);
+  assert.equal(winterRule.intent, "product_advice");
+  assert.equal(winterRule.language, "bn");
+
+  const summerRule = classifyWithRules("gorom kal er jonno ki bhalo hobe?", [], [hoodie, tee]);
+  assert.equal(summerRule.intent, "product_advice");
+  assert.equal(summerRule.language, "bn");
+
+  // Full support pipeline recommends ONLY the winter hoodie for "shit kal" and ONLY the summer tee for "gorom kal"
+  const winterResult = await runSupportPipeline(
+    { message: "shit kal er jonno ki kapor ache?" },
+    {
+      llmEnabled: () => false,
+      isDemoMode: () => true,
+      loadShopData: async () => ({ products: [hoodie, tee], policies: [], orders: [] }),
+      searchSemanticProducts: async () => [],
+    },
+  );
+  assert.match(winterResult.reply, /Midnight Oversized Hoodie/);
+  assert.equal(winterResult.reply.includes("Airy Cotton Summer Tee"), false);
+
+  const summerResult = await runSupportPipeline(
+    { message: "gorom kal er jonno kon jama bhalo hobe?" },
+    {
+      llmEnabled: () => false,
+      isDemoMode: () => true,
+      loadShopData: async () => ({ products: [hoodie, tee], policies: [], orders: [] }),
+      searchSemanticProducts: async () => [],
+    },
+  );
+  assert.match(summerResult.reply, /Airy Cotton Summer Tee/);
+  assert.equal(summerResult.reply.includes("Midnight Oversized Hoodie"), false);
 });
