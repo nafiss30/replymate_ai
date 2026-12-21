@@ -122,7 +122,12 @@ export function findOrderId(texts: string[]): string | null {
   return null;
 }
 
-export function lookupFacts(analysis: MessageAnalysis, data: ShopData, texts: string[]): FactLookup {
+export function lookupFacts(
+  analysis: MessageAnalysis,
+  data: ShopData,
+  texts: string[],
+  semanticCandidates: Product[] = [],
+): FactLookup {
   const facts: Fact[] = [];
   const gaps: string[] = [];
   const missing: string[] = [];
@@ -131,11 +136,26 @@ export function lookupFacts(analysis: MessageAnalysis, data: ShopData, texts: st
 
   if (intents.some(intent => productIntents.includes(intent))) {
     if (!data.products) gaps.push("Product catalog could not be loaded");
-    else if (!analysis.product) missing.push("Which product the customer means (ask for the product name)");
     else {
-      const matches = matchProducts(analysis.product, data.products);
-      if (!matches.length) gaps.push(`No catalog product matches "${analysis.product}"`);
-      for (const product of matches) facts.push(...productFacts(product, analysis.size, analysis.colour));
+      const activeById = new Map(activeCatalogProducts(data.products).map(p => [p.id, p]));
+      // Always re-resolve semantic candidate IDs against exact current active DB rows.
+      const verifiedSemantic = semanticCandidates
+        .map(candidate => activeById.get(candidate.id))
+        .filter((product): product is Product => Boolean(product))
+        .slice(0, 3);
+
+      if (!analysis.product) {
+        if (verifiedSemantic.length) {
+          for (const product of verifiedSemantic) facts.push(...productFacts(product, analysis.size, analysis.colour));
+        } else {
+          missing.push("Which product the customer means (ask for the product name)");
+        }
+      } else {
+        const directMatches = matchProducts(analysis.product, data.products);
+        const matches = directMatches.length ? directMatches : verifiedSemantic;
+        if (!matches.length) gaps.push(`No catalog product matches "${analysis.product}"`);
+        for (const product of matches) facts.push(...productFacts(product, analysis.size, analysis.colour));
+      }
     }
   }
 

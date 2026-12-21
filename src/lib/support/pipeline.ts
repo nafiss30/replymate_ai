@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { embeddingsConfigured } from "@/lib/ai/embeddings";
 import { demoMode } from "@/lib/data/demo-store";
-import { listPolicies, listProducts, productsDataSource, type OwnerRepoContext } from "@/lib/data/catalog-repository";
+import { listPolicies, listProducts, productsDataSource, searchCatalogProducts, type OwnerRepoContext } from "@/lib/data/catalog-repository";
 import { listOrders } from "@/lib/data/operations-repository";
+import type { Product } from "@/types";
 import { activeCatalogProducts, lookupFacts, type FactLookup, type ShopData } from "./facts";
 import { generateJson as defaultGenerateJson, LlmError, llmConfigured, type GenerateJsonOptions } from "./llm";
 import {
@@ -90,9 +92,26 @@ Strict grounding rules:
 
 export interface SupportPipelineDeps {
   loadShopData?: () => Promise<ShopData>;
+  searchSemanticProducts?: (query: string) => Promise<Product[]>;
   generateJson?: <T>(options: GenerateJsonOptions<T>) => Promise<T>;
   llmEnabled?: () => boolean;
   isDemoMode?: () => boolean;
+}
+
+/** Optional semantic product retrieval via pgvector; never fails the pipeline on error or missing embeddings. */
+async function defaultSearchSemanticProducts(query: string, ownerCtx?: OwnerRepoContext): Promise<Product[]> {
+  if (!query.trim() || !embeddingsConfigured() || productsDataSource(ownerCtx) !== "supabase") {
+    return [];
+  }
+  try {
+    const result = await searchCatalogProducts(query, { limit: 3 }, ownerCtx);
+    return result.matches.map(match => match.product);
+  } catch (error) {
+    console.warn("[support] optional semantic product search skipped", {
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+    return [];
+  }
 }
 
 /** Loads verified products, product variants, and shop policies scoped to the authenticated owner's shop via RLS. */
@@ -114,18 +133,22 @@ function classifyWithLlm(
   message: string,
   history: string[],
   data: ShopData,
+  semanticCandidates: Product[],
   generateJson: <T>(options: GenerateJsonOptions<T>) => Promise<T>,
 ): Promise<MessageAnalysis> {
   const active = activeCatalogProducts(data.products ?? []);
   const catalog = active
     .map(product => `- ${product.name} (${product.category}; colours: ${product.colours.join(", ") || "none"}; sizes: ${product.sizes.join(", ") || "none"})`)
     .join("\n") || "(no active products in catalog)";
+  const semanticHint = semanticCandidates.length
+    ? `\n\nTop semantic product candidates for this query (hints only — verify against catalog list):\n${semanticCandidates.map(p => `- ${p.name} (${p.category})`).join("\n")}`
+    : "";
   return generateJson({
     name: "message_analysis",
     instructions: CLASSIFY_INSTRUCTIONS,
     schema: analysisJsonSchema,
     parser: messageAnalysisSchema,
-    input: `Catalog products:\n${catalog}\n\nRecent conversation (oldest first):\n${history.join("\n") || "(none)"}\n\nCustomer message:\n<<<\n${message}\n>>>`,
+    input: `Catalog products:\n${catalog}${semanticHint}\n\nRecent conversation (oldest first):\n${history.join("\n") || "(none)"}\n\nCustomer message:\n<<<\n${message}\n>>>`,
   });
 }
 
@@ -192,6 +215,7 @@ export async function runSupportPipeline(
   deps: SupportPipelineDeps & { ownerCtx?: OwnerRepoContext } = {},
 ): Promise<SupportReplyResult> {
   const loadShopData = deps.loadShopData ?? (() => defaultLoadShopData(deps.ownerCtx));
+  const searchSemanticProducts = deps.searchSemanticProducts ?? ((q: string) => defaultSearchSemanticProducts(q, deps.ownerCtx));
   const generateJson = deps.generateJson ?? defaultGenerateJson;
   const isLlmEnabled = deps.llmEnabled ?? llmConfigured;
   const isDemoMode = deps.isDemoMode ?? demoMode;
@@ -220,14 +244,17 @@ export async function runSupportPipeline(
 
   const historyLines = history.map(turn => `${turn.sender === "customer" ? "Customer" : "Shop"}: ${turn.body}`);
   const customerTexts = [...history.filter(turn => turn.sender === "customer").map(turn => turn.body), message];
-  const data = await loadShopData();
+  const [data, semanticCandidates] = await Promise.all([
+    loadShopData(),
+    searchSemanticProducts(message).catch(() => [] as Product[]),
+  ]);
   const reasons: string[] = [];
   let engine: SupportReplyResult["engine"] = isLlmEnabled() ? "llm" : "rules";
 
   let analysis: MessageAnalysis;
   try {
     analysis = engine === "llm"
-      ? await classifyWithLlm(message, historyLines, data, generateJson)
+      ? await classifyWithLlm(message, historyLines, data, semanticCandidates, generateJson)
       : classifyWithRules(message, customerTexts.slice(0, -1), data.products ?? []);
   } catch (error) {
     if (!(error instanceof LlmError)) throw error;
@@ -254,7 +281,7 @@ export async function runSupportPipeline(
     reasons.push("GEMINI_API_KEY is not configured; keyword fallback drafts need review");
   }
 
-  const lookup = lookupFacts(analysis, data, customerTexts);
+  const lookup = lookupFacts(analysis, data, customerTexts, semanticCandidates);
   reasons.push(...reviewReasons(message, analysis, lookup));
 
   let reply: string;

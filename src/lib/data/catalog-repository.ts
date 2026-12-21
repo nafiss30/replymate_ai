@@ -1,4 +1,8 @@
 import {
+  embeddingsConfigured,
+  hasEmbeddingRelevantProductChange,
+} from "@/lib/ai/embeddings";
+import {
   deriveProductFields,
   policyInputSchema,
   policyUpdateSchema,
@@ -13,6 +17,7 @@ import { demoId, demoStore, findDemoIndex } from "@/lib/data/demo-store";
 import { HttpError, notFound } from "@/lib/api/route-helpers";
 import type { AuthenticatedOwnerContext } from "@/lib/auth/owner-context";
 import type { ListProductsOptions } from "@/lib/data/products-service";
+import type { ReindexSummary, SemanticSearchResult } from "@/lib/data/product-search-service";
 import { isDemoFallbackAllowed } from "@/lib/supabase/validation";
 import type { Policy, Product, ProductVariant } from "@/types";
 
@@ -50,6 +55,60 @@ async function policyRepo(ownerCtx?: OwnerRepoContext) {
   return getDemoAdminPolicyRepository();
 }
 
+async function productSearchRepo(ownerCtx?: OwnerRepoContext) {
+  if (ownerCtx) {
+    const { getUserProductSearchRepository } = await import("@/lib/data/supabase-product-search");
+    return getUserProductSearchRepository(ownerCtx);
+  }
+  const { demoShopId } = await import("@/lib/supabase/config");
+  const { getAdminProductSearchRepository } = await import("@/lib/data/supabase-product-search");
+  return getAdminProductSearchRepository(demoShopId());
+}
+
+/** Best-effort non-fatal re-index when semantic product fields change. */
+async function syncProductEmbeddingBestEffort(
+  productId: string,
+  mode: "index" | "clear",
+  ownerCtx?: OwnerRepoContext,
+): Promise<void> {
+  if (productsDataSource(ownerCtx) !== "supabase") return;
+  if (mode === "index" && !embeddingsConfigured()) return;
+  try {
+    const searchRepo = await productSearchRepo(ownerCtx);
+    if (mode === "clear") {
+      await searchRepo.clearProductEmbedding(productId);
+    } else {
+      await searchRepo.indexProduct(productId);
+    }
+  } catch (error) {
+    console.warn("[catalog] best-effort embedding sync skipped", {
+      productId,
+      mode,
+      reason: error instanceof Error ? error.message : "unknown",
+    });
+  }
+}
+
+export async function searchCatalogProducts(
+  query: string,
+  options: { limit?: number; threshold?: number } = {},
+  ownerCtx?: OwnerRepoContext,
+): Promise<SemanticSearchResult> {
+  if (productsDataSource(ownerCtx) !== "supabase") {
+    return { query: query.trim(), matches: [], model: "unavailable" };
+  }
+  const repo = await productSearchRepo(ownerCtx);
+  return repo.searchProducts(query, options);
+}
+
+export async function reindexCatalogProducts(ownerCtx?: OwnerRepoContext): Promise<ReindexSummary> {
+  if (productsDataSource(ownerCtx) !== "supabase") {
+    throw new HttpError(503, "Supabase is not configured for semantic re-indexing.");
+  }
+  const repo = await productSearchRepo(ownerCtx);
+  return repo.reindexAllProducts();
+}
+
 export async function listProducts(options: ListProductsOptions = {}, ownerCtx?: OwnerRepoContext): Promise<Product[]> {
   if (productsDataSource(ownerCtx) === "supabase") {
     return (await productRepo(ownerCtx)).listProducts(options);
@@ -74,7 +133,9 @@ export async function getProduct(id: string, ownerCtx?: OwnerRepoContext): Promi
 
 export async function createProduct(input: unknown, ownerCtx?: OwnerRepoContext): Promise<Product> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).createProduct(input);
+    const created = await (await productRepo(ownerCtx)).createProduct(input);
+    await syncProductEmbeddingBestEffort(created.id, created.catalogStatus === "active" ? "index" : "clear", ownerCtx);
+    return created;
   }
   const parsed = productInputSchema.parse(input);
   if (parsed.catalogStatus === "archived") {
@@ -91,7 +152,13 @@ export async function createProduct(input: unknown, ownerCtx?: OwnerRepoContext)
 
 export async function updateProduct(id: string, input: unknown, ownerCtx?: OwnerRepoContext): Promise<Product> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).updateProduct(id, input);
+    const repo = await productRepo(ownerCtx);
+    const before = await repo.getProduct(id);
+    const updated = await repo.updateProduct(id, input);
+    if (hasEmbeddingRelevantProductChange(before, updated)) {
+      await syncProductEmbeddingBestEffort(updated.id, updated.catalogStatus === "active" ? "index" : "clear", ownerCtx);
+    }
+    return updated;
   }
   const current = await getProduct(id);
   if (current.catalogStatus === "archived") {
@@ -112,7 +179,9 @@ export async function updateProduct(id: string, input: unknown, ownerCtx?: Owner
 
 export async function archiveProduct(id: string, ownerCtx?: OwnerRepoContext): Promise<Product> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).archiveProduct(id);
+    const archived = await (await productRepo(ownerCtx)).archiveProduct(id);
+    await syncProductEmbeddingBestEffort(archived.id, "clear", ownerCtx);
+    return archived;
   }
   const index = findDemoIndex(demoStore.products, id);
   if (index < 0) throw notFound("Product");
@@ -122,7 +191,9 @@ export async function archiveProduct(id: string, ownerCtx?: OwnerRepoContext): P
 
 export async function restoreProduct(id: string, ownerCtx?: OwnerRepoContext): Promise<Product> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).restoreProduct(id);
+    const restored = await (await productRepo(ownerCtx)).restoreProduct(id);
+    await syncProductEmbeddingBestEffort(restored.id, "index", ownerCtx);
+    return restored;
   }
   const index = findDemoIndex(demoStore.products, id);
   if (index < 0) throw notFound("Product");
@@ -136,7 +207,9 @@ export async function removeProduct(id: string, ownerCtx?: OwnerRepoContext): Pr
 
 export async function createProductVariant(productId: string, input: unknown, ownerCtx?: OwnerRepoContext): Promise<ProductVariant> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).createVariant(productId, input);
+    const variant = await (await productRepo(ownerCtx)).createVariant(productId, input);
+    await syncProductEmbeddingBestEffort(productId, "index", ownerCtx);
+    return variant;
   }
   const index = findDemoIndex(demoStore.products, productId);
   if (index < 0) throw notFound("Product");
@@ -170,7 +243,12 @@ export async function updateProductVariant(
   ownerCtx?: OwnerRepoContext,
 ): Promise<ProductVariant> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).updateVariant(productId, variantId, input);
+    const variant = await (await productRepo(ownerCtx)).updateVariant(productId, variantId, input);
+    const body = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    if ("colour" in body || "color" in body || "size" in body) {
+      await syncProductEmbeddingBestEffort(productId, "index", ownerCtx);
+    }
+    return variant;
   }
   const index = findDemoIndex(demoStore.products, productId);
   if (index < 0) throw notFound("Product");
@@ -215,7 +293,9 @@ export async function deleteProductVariant(
   ownerCtx?: OwnerRepoContext,
 ): Promise<{ id: string }> {
   if (productsDataSource(ownerCtx) === "supabase") {
-    return (await productRepo(ownerCtx)).deleteVariant(productId, variantId);
+    const removed = await (await productRepo(ownerCtx)).deleteVariant(productId, variantId);
+    await syncProductEmbeddingBestEffort(productId, "index", ownerCtx);
+    return removed;
   }
   const index = findDemoIndex(demoStore.products, productId);
   if (index < 0) throw notFound("Product");
