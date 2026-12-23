@@ -1,18 +1,20 @@
-import { policyInputSchema } from "@/lib/catalog";
-import { readJson, withDatabase } from "@/lib/api/route-helpers";
-import { PolicyModel, serializePolicy, type PolicyDocument } from "@/models/policy";
+import { readJson } from "@/lib/api/route-helpers";
+import { withOwner } from "@/lib/api/owner-route";
+import { createPolicy, listPolicies, productsDataSource } from "@/lib/data/catalog-repository";
 
-export async function GET() {
-  return withDatabase(async () => {
-    const docs = await PolicyModel.find().sort({ createdAt: 1 }).lean<PolicyDocument[]>();
-    return Response.json(docs.map(serializePolicy));
-  });
+export async function GET(request: Request) {
+  return withOwner(request, async ctx =>
+    Response.json(await listPolicies(ctx), {
+      headers: { "Cache-Control": "no-store", "X-ReplyMate-Data-Source": productsDataSource(ctx) },
+    }),
+  );
 }
 
 export async function POST(request: Request) {
-  return withDatabase(async () => {
-    const input = policyInputSchema.parse(await readJson(request));
-    const doc = await PolicyModel.create(input);
-    return Response.json(serializePolicy(doc.toObject() as PolicyDocument), { status: 201 });
-  });
+  return withOwner(request, async ctx =>
+    Response.json(await createPolicy(await readJson(request), ctx), {
+      status: 201,
+      headers: { "Cache-Control": "no-store", "X-ReplyMate-Data-Source": productsDataSource(ctx) },
+    }),
+  );
 }

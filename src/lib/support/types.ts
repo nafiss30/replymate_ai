@@ -1,9 +1,9 @@
 import { z } from "zod";
-import type { Intent } from "@/types";
+import type { AiEngine, Intent } from "@/types";
 
 // Shared (client-safe) contract for POST /api/support/reply. No secrets or LLM code here.
 
-export const supportIntents = ["price", "availability", "size_colour", "delivery", "return", "order_status", "payment", "complaint", "unknown"] as const;
+export const supportIntents = ["price", "availability", "size_colour", "product_advice", "delivery", "return", "order_status", "payment", "complaint", "unknown"] as const;
 export type SupportIntent = (typeof supportIntents)[number];
 
 export const supportLanguages = ["bn", "en", "mixed"] as const;
@@ -14,6 +14,7 @@ export const intentLabels: Record<SupportIntent, Intent> = {
   price: "Product Price",
   availability: "Availability",
   size_colour: "Size or Colour",
+  product_advice: "Product Advice",
   delivery: "Delivery Information",
   return: "Return or Exchange",
   order_status: "Order Status",
@@ -28,8 +29,12 @@ export const ALWAYS_REVIEW_INTENTS: readonly SupportIntent[] = ["payment", "comp
 export const MIN_AUTO_REPLY_CONFIDENCE = 0.75;
 
 export const MAX_MESSAGE_LENGTH = 1000;
-export const MAX_IMAGE_DATA_LENGTH = 3_000_000;
-export const supportedImageTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+export const MAX_IMAGE_BYTES = 2 * 1024 * 1024;
+export const supportImageSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  mimeType: z.enum(["image/jpeg", "image/png", "image/webp"]),
+  data: z.string().min(1).max(4_000_000),
+});
 
 /** The classifier's structured output: the spec's six fields plus `alsoAsks` for multi-question messages. */
 export const messageAnalysisSchema = z.object({
@@ -61,8 +66,15 @@ export interface SupportReplyResult {
   decision: SupportDecision;
   /** Why the message was held for approval; empty for auto replies. */
   reasons: string[];
-  /** "llm" when GEMINI_API_KEY is set; "rules" is the keyword fallback for credential-free demos. */
-  engine: "llm" | "rules";
+  /** "llm" when Gemini succeeded; "rules" when keyword fallback was used. */
+  engine: AiEngine;
+  /** Persistence metadata returned when saved to Supabase conversations/messages/ai_approvals. */
+  conversationId?: string;
+  customerMessageId?: string;
+  aiMessageId?: string;
+  approvalId?: string;
+  duplicate?: boolean;
+  dataSource?: "supabase" | "mock-fallback";
 }
 
 export const historyMessageSchema = z.object({
@@ -72,12 +84,17 @@ export const historyMessageSchema = z.object({
 
 export const supportRequestSchema = z.object({
   message: z.string().trim().min(1, "Message is required").max(MAX_MESSAGE_LENGTH, `Message must be ${MAX_MESSAGE_LENGTH} characters or fewer`),
-  image: z.object({
-    name: z.string().trim().min(1).max(200),
-    mimeType: z.enum(supportedImageTypes),
-    data: z.string().min(1).max(MAX_IMAGE_DATA_LENGTH),
-  }).optional(),
-  /** Recent turns for context (oldest first). Used only to resolve references like "this one" or "XL আছে?". */
+  /** Optional customer product image. The current pipeline keeps it attached to the request for future vision processing. */
+  image: supportImageSchema.optional(),
+  /** Recent turns for context (oldest first). Ignored when conversationId is persisted in Supabase (server loads isolated history). */
   history: z.array(historyMessageSchema).max(6).default([]),
+  /** Existing Supabase conversation UUID to append to (strictly scoped to DEMO_SHOP_ID on server). */
+  conversationId: z.string().trim().min(1).max(120).optional(),
+  /** Persist conversation, messages, and approvals on the server. */
+  persist: z.boolean().optional(),
+  customerName: z.string().trim().min(1).max(160).optional(),
+  channel: z.enum(["Simulator", "Messenger", "manual", "messenger"]).optional(),
+  /** Client idempotency key to prevent duplicate messages and duplicate replies on retries. */
+  clientRequestId: z.string().trim().min(1).max(120).optional(),
 });
 export type SupportRequest = z.input<typeof supportRequestSchema>;

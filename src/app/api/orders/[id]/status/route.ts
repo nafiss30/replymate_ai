@@ -1,17 +1,18 @@
-import { isValidObjectId } from "mongoose";
-import { orderStatusUpdateSchema } from "@/lib/orders";
-import { notFound, readJson, withDatabase } from "@/lib/api/route-helpers";
-import { OrderModel, serializeOrder, type OrderDocument } from "@/models/order";
+import { readJson } from "@/lib/api/route-helpers";
+import { withOwner } from "@/lib/api/owner-route";
+import { ordersDataSource, updateOrderStatus } from "@/lib/data/operations-repository";
+import { orderStatusSchema } from "@/lib/operations";
 
 type Context = { params: Promise<{ id: string }> };
 
 export async function PATCH(request: Request, { params }: Context) {
-  return withDatabase(async () => {
-    const { id } = await params;
-    const { status } = orderStatusUpdateSchema.parse(await readJson(request));
-    const query = isValidObjectId(id) ? { $or: [{ _id: id }, { orderId: id.toUpperCase() }] } : { orderId: id.toUpperCase() };
-    const doc = await OrderModel.findOneAndUpdate(query, { status }, { new: true, runValidators: true }).lean<OrderDocument>();
-    if (!doc) throw notFound("Order");
-    return Response.json(serializeOrder(doc));
+  return withOwner(request, async ctx => {
+    const { status } = orderStatusSchema.parse(await readJson(request));
+    return Response.json(await updateOrderStatus((await params).id, status, ctx), {
+      headers: {
+        "Cache-Control": "no-store",
+        "X-ReplyMate-Data-Source": ordersDataSource(ctx),
+      },
+    });
   });
 }

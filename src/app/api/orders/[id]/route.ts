@@ -1,24 +1,15 @@
-import { isValidObjectId } from "mongoose";
-import { notFound, withDatabase } from "@/lib/api/route-helpers";
-import { OrderModel, serializeOrder, type OrderDocument } from "@/models/order";
+import { withOwner } from "@/lib/api/owner-route";
+import { getOrder, ordersDataSource } from "@/lib/data/operations-repository";
 
 type Context = { params: Promise<{ id: string }> };
 
-async function findOrder(id: string): Promise<OrderDocument> {
-  const query = isValidObjectId(id) ? { $or: [{ _id: id }, { orderId: id.toUpperCase() }] } : { orderId: id.toUpperCase() };
-  const doc = await OrderModel.findOne(query).lean<OrderDocument>();
-  if (!doc) throw notFound("Order");
-  return doc;
-}
-
-export async function GET(_request: Request, { params }: Context) {
-  return withDatabase(async () => Response.json(serializeOrder(await findOrder((await params).id))));
-}
-
-export async function DELETE(_request: Request, { params }: Context) {
-  return withDatabase(async () => {
-    const existing = await findOrder((await params).id);
-    await OrderModel.deleteOne({ orderId: existing.orderId });
-    return Response.json({ id: existing.orderId });
-  });
+export async function GET(request: Request, { params }: Context) {
+  return withOwner(request, async ctx =>
+    Response.json(await getOrder((await params).id, ctx), {
+      headers: {
+        "Cache-Control": "no-store",
+        "X-ReplyMate-Data-Source": ordersDataSource(ctx),
+      },
+    }),
+  );
 }

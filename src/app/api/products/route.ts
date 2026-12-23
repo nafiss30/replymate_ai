@@ -1,18 +1,39 @@
-import { deriveProductFields, productInputSchema } from "@/lib/catalog";
-import { readJson, withDatabase } from "@/lib/api/route-helpers";
-import { ProductModel, serializeProduct, type ProductDocument } from "@/models/product";
+import { HttpError, readJson } from "@/lib/api/route-helpers";
+import { withOwner } from "@/lib/api/owner-route";
+import { productCatalogStatuses } from "@/lib/catalog";
+import { createProduct, listProducts, productsDataSource, type OwnerRepoContext } from "@/lib/data/catalog-repository";
+import type { ProductCatalogStatus } from "@/types";
 
-export async function GET() {
-  return withDatabase(async () => {
-    const docs = await ProductModel.find().sort({ createdAt: -1 }).lean<ProductDocument[]>();
-    return Response.json(docs.map(serializeProduct));
+function parseListOptions(request: Request): { includeArchived?: boolean; status?: ProductCatalogStatus } {
+  const { searchParams } = new URL(request.url);
+  const includeArchived = searchParams.get("includeArchived") === "true";
+  const rawStatus = searchParams.get("status");
+  if (!rawStatus || rawStatus === "all") {
+    return { includeArchived: includeArchived || rawStatus === "all" };
+  }
+  if ((productCatalogStatuses as readonly string[]).includes(rawStatus)) {
+    return { status: rawStatus as ProductCatalogStatus };
+  }
+  throw new HttpError(400, "Invalid status filter. Use active, inactive, archived, or all.");
+}
+
+function responseHeaders(ctx: OwnerRepoContext): HeadersInit {
+  return {
+    "Cache-Control": "no-store",
+    "X-ReplyMate-Data-Source": productsDataSource(ctx),
+  };
+}
+
+export async function GET(request: Request) {
+  return withOwner(request, async ctx => {
+    const options = parseListOptions(request);
+    return Response.json(await listProducts(options, ctx), { headers: responseHeaders(ctx) });
   });
 }
 
 export async function POST(request: Request) {
-  return withDatabase(async () => {
-    const input = deriveProductFields(productInputSchema.parse(await readJson(request)));
-    const doc = await ProductModel.create(input);
-    return Response.json(serializeProduct(doc.toObject() as ProductDocument), { status: 201 });
+  return withOwner(request, async ctx => {
+    const created = await createProduct(await readJson(request), ctx);
+    return Response.json(created, { status: 201, headers: responseHeaders(ctx) });
   });
 }

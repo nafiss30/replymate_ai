@@ -8,18 +8,22 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "db:seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts"
+    "test": "tsx --test tests/core.test.ts tests/products.test.ts tests/conversations.test.ts tests/orders.test.ts tests/auth-rls.test.ts tests/product-search.test.ts",
+    "products:reindex": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/reindex-products.ts",
+    "ai:live-check": "tsx --conditions=react-server --env-file-if-exists=.env.local scripts/check-gemini.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "latest",
+    "@supabase/ssr": "^0.12.7",
+    "@supabase/supabase-js": "^2.120.1",
     "clsx": "latest",
     "lucide-react": "latest",
-    "mongoose": "latest",
     "next": "latest",
     "react": "latest",
     "react-dom": "latest",
     "react-hook-form": "latest",
     "recharts": "latest",
+    "server-only": "^0.0.1",
     "tailwind-merge": "latest",
     "zod": "latest"
   },
