@@ -104,7 +104,7 @@ export function PolicyManager() {
 
   return (
     <>
-      {notice ? <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] px-4 py-3 text-sm font-semibold text-[#9A3412]"><Check size={16} />{notice}{demoMode ? " (demo mode, resets on reload)" : null}</div> : null}
+      {notice ? <div className="mb-4 flex items-center gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] px-4 py-3 text-sm font-semibold text-[#9A3412]"><Check size={16} />{notice}{demoMode ? " (saved until the server restarts)" : null}</div> : null}
       {error ? <div role="alert" className="mb-4 flex items-center gap-2 rounded-xl border border-[#FDBA74] bg-white px-4 py-3 text-sm font-semibold text-[#C2410C]"><AlertTriangle size={16} />{error}</div> : null}
       {items.length === 0 ? <Card className="mb-4 p-8 text-center"><h3 className="font-black">No policies yet</h3><p className="mt-1 text-sm text-[#78716C]">Add delivery zones and return/exchange rules so AI replies stay accurate.</p></Card> : null}
       <div className="grid gap-4 lg:grid-cols-2">{items.map(policy => <Card key={policy.id} className="p-5 sm:p-6">

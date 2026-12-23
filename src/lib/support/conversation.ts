@@ -1,3 +1,4 @@
+import { formatBdTime } from "@/lib/utils";
 import type { Conversation, ConversationStatus, Message, Sentiment } from "@/types";
 import { intentLabels, type SupportReplyResult } from "./types";
 
@@ -10,7 +11,7 @@ export interface TranscriptMessage {
   at: Date;
 }
 
-const timeLabel = (date: Date) => date.toLocaleTimeString("en-BD", { hour: "numeric", minute: "2-digit" });
+const timeLabel = (date: Date) => formatBdTime(date);
 
 function statusFor(result: SupportReplyResult): ConversationStatus {
   const intents = [result.analysis.intent, ...result.analysis.alsoAsks];
@@ -24,11 +25,12 @@ function sentimentFor(result: SupportReplyResult): Sentiment {
   return result.analysis.confidence < 0.6 ? "Confused" : "Normal";
 }
 
-export function toInboxConversation({ id, customer, transcript, result }: {
+export function toInboxConversation({ id, customer, transcript, result, channel = "Simulator" }: {
   id: string;
   customer: Conversation["customer"];
   transcript: TranscriptMessage[];
   result: SupportReplyResult;
+  channel?: Conversation["channel"];
 }): Conversation {
   const messages: Message[] = transcript.map(message => ({ id: message.id, sender: message.sender, body: message.body, time: timeLabel(message.at) }));
   messages.push({ id: `${id}-draft-${transcript.length}`, sender: "ai", body: result.reply, time: "Draft" });
@@ -37,7 +39,7 @@ export function toInboxConversation({ id, customer, transcript, result }: {
   return {
     id,
     customer,
-    channel: "Simulator",
+    channel,
     preview: lastCustomer?.body ?? "",
     intent: intentLabels[result.analysis.intent],
     sentiment: sentimentFor(result),

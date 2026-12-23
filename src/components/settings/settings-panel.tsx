@@ -1,28 +1,37 @@
 "use client";
 
-import { useState } from "react";
-import { Bot, Check, ChevronRight, CloudSun, CreditCard, KeyRound, MessageCircleMore, Save, ShieldCheck, Store } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bot, Check, CloudSun, Database, KeyRound, MessageCircleMore, RefreshCw, ShieldCheck } from "lucide-react";
+import { api, ApiError } from "@/lib/api/client";
+import type { IntegrationCheck, IntegrationStatus } from "@/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input, Label, Select } from "@/components/ui/field";
+import { formatBdDateTime } from "@/lib/utils";
 
-const integrations = [
-  { name: "MongoDB Atlas", description: "Database connection is owned by Omi", icon: Store, status: "Awaiting backend" },
-  { name: "Google Gemini API", description: "Server-side AI connection is owned by Farzana", icon: Bot, status: "Awaiting backend" },
-  { name: "Meta Messenger", description: "Test Page webhook and Send API", icon: MessageCircleMore, status: "Not connected" },
-  { name: "Open-Meteo", description: "Weather recommendation data provider", icon: CloudSun, status: "Demo data" },
-  { name: "SSLCommerz Sandbox", description: "Sandbox payment demonstration", icon: CreditCard, status: "Placeholder" },
-];
+const icons: Record<IntegrationCheck["key"], typeof Bot> = { database: Database, gemini: Bot, messenger: MessageCircleMore, weather: CloudSun, auth: ShieldCheck };
 
 export function SettingsPanel() {
-  const [saved, setSaved] = useState(false);
-  const [autoSafe, setAutoSafe] = useState(true);
-  const [notifications, setNotifications] = useState(true);
-  const save = () => { setSaved(true); window.setTimeout(() => setSaved(false), 2200); };
-  return <div className="space-y-5">{saved ? <div className="flex items-center gap-2 rounded-xl border border-[#FDBA74] bg-[#FFEDD5] px-4 py-3 text-sm font-semibold text-[#9A3412]"><Check size={16} />Settings saved in demo mode.</div> : null}<div className="grid gap-5 xl:grid-cols-[1fr_.9fr]"><Card className="p-5 sm:p-6"><div className="flex items-center gap-2"><Store size={18} className="text-[#EA580C]" /><h2 className="font-black">Shop profile</h2></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><div className="sm:col-span-2"><Label htmlFor="shop-name">Shop name</Label><Input id="shop-name" defaultValue="Thread & Tone" /></div><div><Label htmlFor="owner-name">Owner name</Label><Input id="owner-name" defaultValue="Nafis Al Sami" /></div><div><Label htmlFor="shop-phone">Support phone</Label><Input id="shop-phone" defaultValue="01700-000000" /></div><div><Label htmlFor="shop-category">Category</Label><Select id="shop-category" defaultValue="Clothing"><option>Clothing</option><option>Accessories</option><option>Lifestyle</option></Select></div><div><Label htmlFor="timezone">Timezone</Label><Select id="timezone" defaultValue="Asia/Dhaka"><option>Asia/Dhaka</option></Select></div></div><Button className="mt-5" onClick={save}><Save size={16} />Save profile</Button></Card><Card className="p-5 sm:p-6"><div className="flex items-center gap-2"><ShieldCheck size={18} className="text-[#EA580C]" /><h2 className="font-black">AI safety controls</h2></div><p className="mt-2 text-sm leading-6 text-[#78716C]">Sensitive and uncertain messages always require owner approval.</p><div className="mt-5 space-y-4"><SettingToggle label="Auto-send high-confidence safe replies" description="Demo preference only; backend approval rules remain authoritative." checked={autoSafe} onChange={setAutoSafe} /><SettingToggle label="Complaint notifications" description="Notify owner when angry or complaint sentiment is detected." checked={notifications} onChange={setNotifications} /><div><Label htmlFor="confidence">Minimum confidence for safe reply</Label><Select id="confidence" defaultValue="90"><option value="85">85%</option><option value="90">90%</option><option value="95">95%</option></Select></div></div><Button variant="secondary" className="mt-5" onClick={save}><Save size={16} />Save safety settings</Button></Card></div><Card className="overflow-hidden"><div className="flex items-center justify-between border-b border-[#FFEDD5] px-5 py-4 sm:px-6"><div><h2 className="font-black">Integration status</h2><p className="mt-1 text-xs text-[#78716C]">Frontend readiness for team-owned services</p></div><Badge tone="cream"><KeyRound size={13} className="mr-1" />Secrets stay server-side</Badge></div><div className="grid lg:grid-cols-2">{integrations.map((item,index) => <div key={item.name} className={`flex items-center gap-4 p-5 sm:px-6 ${index % 2 === 0 ? "lg:border-r lg:border-[#FFEDD5]" : ""} ${index < integrations.length - 2 ? "border-b border-[#FFEDD5]" : index === integrations.length - 2 ? "border-b border-[#FFEDD5] lg:border-b-0" : ""}`}><div className="grid h-11 w-11 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><item.icon size={19} /></div><div className="min-w-0 flex-1"><p className="font-black">{item.name}</p><p className="mt-1 text-xs text-[#78716C]">{item.description}</p></div><Badge tone={item.status === "Demo data" ? "orange" : "muted"}>{item.status}</Badge><ChevronRight size={16} className="text-[#A8A29E]" /></div>)}</div></Card><Card className="p-5 sm:p-6"><h2 className="font-black">Demo and environment</h2><div className="mt-4 grid gap-3 sm:grid-cols-3"><div className="rounded-xl bg-[#FFF7ED] p-4"><p className="text-xs text-[#78716C]">Application mode</p><p className="mt-1 font-black">Frontend demo</p></div><div className="rounded-xl bg-[#FFF7ED] p-4"><p className="text-xs text-[#78716C]">Data source</p><p className="mt-1 font-black">Typed mock data</p></div><div className="rounded-xl bg-[#FFF7ED] p-4"><p className="text-xs text-[#78716C]">Target deployment</p><p className="mt-1 font-black">Vercel</p></div></div></Card></div>;
-}
+  const [status, setStatus] = useState<IntegrationStatus | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const load = () => {
+    setLoading(true);
+    setError("");
+    api.integrations.status().then(setStatus).catch(reason => setError(reason instanceof ApiError ? reason.message : "Integration status could not be loaded.")).finally(() => setLoading(false));
+  };
+  useEffect(() => {
+    let active = true;
+    api.integrations.status()
+      .then(result => { if (active) setStatus(result); })
+      .catch(reason => { if (active) setError(reason instanceof ApiError ? reason.message : "Integration status could not be loaded."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
 
-function SettingToggle({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <div className="flex items-start justify-between gap-4 rounded-xl bg-[#FFF7ED] p-4"><div><p className="text-sm font-bold">{label}</p><p className="mt-1 text-xs leading-5 text-[#78716C]">{description}</p></div><label className="relative mt-1 inline-flex cursor-pointer items-center"><input type="checkbox" className="peer sr-only" checked={checked} onChange={event => onChange(event.target.checked)} /><span className="h-6 w-11 rounded-full bg-[#D6D3D1] transition after:absolute after:left-1 after:top-1 after:h-4 after:w-4 after:rounded-full after:bg-white after:transition peer-checked:bg-[#F97316] peer-checked:after:translate-x-5" /></label></div>;
+  return <div className="space-y-5"><Card className="overflow-hidden"><div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#FFEDD5] px-5 py-4 sm:px-6"><div><h2 className="font-black">Integration status</h2><p className="mt-1 text-xs text-[#78716C]">Read live from server-side environment checks.</p></div><div className="flex items-center gap-2"><Badge tone="cream"><KeyRound size={13} className="mr-1" />Secrets stay server-side</Badge><Button size="sm" variant="secondary" onClick={load} disabled={loading}><RefreshCw size={14} />Refresh</Button></div></div>
+    {error ? <p className="p-6 text-sm font-semibold text-red-700">{error}</p> : loading && !status ? <div className="h-48 animate-pulse bg-[#FFF7ED]" /> : <div className="grid lg:grid-cols-2">{status?.checks.map((item, index) => { const Icon = icons[item.key]; return <div key={item.key} className={`flex items-center gap-4 border-b border-[#FFEDD5] p-5 sm:px-6 ${index % 2 === 0 ? "lg:border-r" : ""}`}><div className="grid h-11 w-11 place-items-center rounded-xl bg-[#FFEDD5] text-[#EA580C]"><Icon size={19} /></div><div className="min-w-0 flex-1"><p className="font-black">{item.label}</p><p className="mt-1 text-xs text-[#78716C]">{item.detail}</p></div><Badge tone={item.configured ? "orange" : "muted"}>{item.configured ? "Configured" : "Pending"}</Badge></div>; })}</div>}
+  </Card>
+  <div className="grid gap-5 md:grid-cols-3"><Card className="p-5"><p className="text-xs text-[#78716C]">Authentication &amp; DB</p><p className="mt-2 font-black">{status?.demoMode ? "Local fallback" : "Supabase Auth + RLS"}</p></Card><Card className="p-5"><p className="text-xs text-[#78716C]">Core readiness</p><p className="mt-2 font-black">{status?.ready ? "Ready" : "Needs credentials"}</p></Card><Card className="p-5"><p className="text-xs text-[#78716C]">Last checked</p><p className="mt-2 font-black">{status ? `${formatBdDateTime(status.checkedAt)} (BST)` : "—"}</p></Card></div>
+  <Card className="p-5"><div className="flex items-start gap-3"><Check size={18} className="mt-0.5 text-[#EA580C]" /><div><h2 className="font-black">Security architecture</h2><p className="mt-1 text-sm leading-6 text-[#78716C]">Owner sessions use Supabase Auth SSR cookies and user-scoped Postgres RLS clients. Server-only admin credentials stay strictly on the server for signed public checkout links and future webhook ingestion.</p></div></div></Card></div>;
 }

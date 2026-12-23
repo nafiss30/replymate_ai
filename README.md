@@ -1,74 +1,57 @@
 # ReplyMate AI
 
-ReplyMate AI is a Bangla-English customer-support and order-management dashboard for small Bangladeshi businesses that sell through Facebook Pages and Messenger. The first demonstration uses a clothing shop called **Thread & Tone**.
+ReplyMate AI is a Bangla-English customer-support, checkout, payment, and order-management system for small Bangladeshi Facebook businesses. The demo shop is **Thread & Tone**.
 
-## Frontend status
+## What works now
 
-The `feature/nafis-frontend-ai` branch contains the complete responsive frontend demonstration. It uses typed mock data and a reusable API client boundary so Omi and Farzana can connect MongoDB, messaging, AI, order, payment, and analytics services later without restructuring pages.
+- Signed owner login and protected dashboard/API routes
+- Bangla, English, Roman Bangla, and mixed-language support classification
+- Gemini structured-output integration with a tested rules fallback
+- Product/policy grounding and safe owner-approval routing
+- Meta Messenger webhook verification, signature validation, webhook processing, and Send API
+- Product, policy, conversation, order, payment, and analytics repositories
+- Signed, expiring, tamper-resistant customer checkout links
+- Cash on Delivery and manual payment (bKash/Nagad) review flow
+- Live Open-Meteo weather recommendations
+- Server-side demo store today; MongoDB models and seed command ready for the database connection
 
-### Included pages
+## Local setup
 
-- Public home page and owner login portal
-- Dashboard overview with Recharts visualisations
-- AI approval inbox and conversation details
-- Customer chat simulator
-- Products and variants
-- Shop policies
-- Orders list and order details
-- Cart builder with AI-generated customer checkout links
-- Analytics
-- Weather-aware clothing recommendations
-- Settings and integration status
-
-## Frontend setup
-
-Requirements:
-
-- Node.js 20 or newer
-- npm 10 or newer
-
-Install and run:
-
-```bash
-npm install
-copy .env.example .env.local
-npm run dev
+```powershell
+npm.cmd install
+Copy-Item .env.example .env.local
+npm.cmd run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) for the public home page. The owner portal is available at `/login`, and successful demo login opens `/dashboard`.
+Demo login (only while `NEXT_PUBLIC_DEMO_MODE=true`):
 
-On macOS or Linux, use `cp .env.example .env.local` instead of `copy`.
-
-## Available commands
-
-```bash
-npm run dev        # start the development server
-npm run lint       # run ESLint
-npm run typecheck  # run strict TypeScript checks
-npm run build      # create a production build
-npm run start      # serve the production build
+```text
+owner@replymate.demo
+demo123
 ```
 
-## Demo data and API integration
+## Quality commands
 
-- Mock records live in `src/data/mock-data.ts` and never contain real customer data.
-- Shared domain types live in `src/types/index.ts`.
-- Future backend calls are centralised in `src/lib/api/client.ts`.
-- `NEXT_PUBLIC_DEMO_MODE=true` keeps supported reads on mock data.
-- No API route, database implementation, AI secret, Messenger token, or payment credential is included in this frontend branch.
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd run typecheck
+npm.cmd run build
+npm.cmd run auth:hash-password -- "a-strong-password"
+npm.cmd run db:seed
+```
 
-See [docs/FRONTEND_GUIDE.md](docs/FRONTEND_GUIDE.md) for route ownership, API expectations, design tokens, and integration guidance.
+## Data modes
 
-## Security
+- `NEXT_PUBLIC_DEMO_MODE=true`: API routes use an in-memory server store. Changes survive page reloads but reset when the server/serverless instance restarts.
+- `NEXT_PUBLIC_DEMO_MODE=false`: repositories use MongoDB. Set `MONGODB_URI`, run `npm.cmd run db:seed` once, and deploy.
 
-Never commit `.env.local`, API keys, database URIs, passwords, access tokens, or real customer information. `.env.example` contains names and empty placeholder values only. Production secrets belong in Vercel Environment Variables and must only be consumed by server-side backend code.
+Do not commit `.env.local`, credentials, tokens, or real customer data. See [Backend Integration Guide](docs/BACKEND_INTEGRATION_GUIDE.md) for architecture, API examples, Messenger setup, deployment steps, and the verification checklist.
 
-## Team workflow
+## Git workflow
 
-- Nafis: `feature/nafis-frontend-ai`
-- Omi: `feature/omi-database-orders`
-- Farzana: `feature/farzana-messaging-analytics`
-- Integration target: `develop`
-- Stable deployment target: `main`
+- Frontend base: `feature/nafis-frontend-ai`
+- Backend/integrations: `feature/nafis-backend-integrations`
+- Merge target: team-reviewed PR into `develop`; stable release goes from `develop` to `main`
 
-Changes flow through pull requests. Do not push feature work directly to `develop` or `main`.
+The repository-local Git author is `Nafis Al Sami <nafisalsami1@gmail.com>` for this branch.
